@@ -64,6 +64,25 @@ for (const armee of [false, true]) {
   const g = { x: j.x, y: j.y, r: 2 * U, reste: 10, max: 10, t: 0, ph: 0, jardin: null };
   const vu = cache => { m.grosses = cache ? [g] : []; m.betes = [loup]; m.miettes = []; Object.assign(loup, { x: j.x + 6 * U, y: j.y, cible: null, mode: 'balade', tPense: 0, repos: 0 }); j.tMache = 0; S.pas(m, 1 / 60, { x: 0, y: 0 }); return loup.cible === j; };
   assert.equal(vu(true), false); assert.equal(vu(false), true);
+  // Même s'il nage droit sur la cachette, il doit presque toujours passer à côté
+  let blesses = 0;
+  for (let k = 0; k < 40; k++) {
+    const pv = j.pv = j.pvMax;
+    m.grosses = [{ ...g, x: j.x, y: j.y }]; m.betes = [loup]; m.miettes = []; m.tPeuple = 1e9; j.protege = 0;
+    Object.assign(loup, { x: j.x + Math.cos(k) * 10 * U, y: j.y + Math.sin(k) * 10 * U, cap: k + Math.PI, cible: null, mode: 'balade', tPense: 0, repos: 0, tCharge: 0, arme: 0, chasse: 0 });
+    for (let i = 0; i < 480 && j.pv === pv; i++) S.pas(m, 1 / 60, { x: 0, y: 0 });
+    if (j.pv < pv) blesses++;
+  }
+  assert.ok(blesses <= 6, `blessé ${blesses} fois sur 40 dans une cachette`);
+}
+
+// Dans une grosse algue, on mange même la bouche tournée vers l'extérieur
+{
+  const p = S.nouvellePartie('Test', 'algues'), m = S.creerMonde(p, hasard(8)), j = m.joueur, U = m.U;
+  m.betes = []; m.miettes = []; m.tPeuple = 1e9; j.dir = 0;
+  m.grosses = [{ x: j.x - 1.2 * U, y: j.y, r: 1.8 * U, reste: 5, max: 5, t: 0, ph: 0, jardin: null }];
+  for (let i = 0; i < 180; i++) S.pas(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(p.croissance, 5, 'l’algue doit être entièrement mangée');
 }
 
 // Un robot médiocre doit pouvoir finir la phase, dans les deux régimes

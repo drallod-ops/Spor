@@ -307,12 +307,12 @@ function peupler(m, partout) {
   m.miettes = m.miettes.filter(f => !loin(f) && f.r > U * 0.05);
   const min = partout ? 4 : 19;
   let algues = m.miettes.filter(f => f.type === 'algue').length, viandes = m.miettes.length - algues;
-  while (algues < (m.st.plantes ? 52 : 26)) {
+  while (algues < (m.st.plantes ? 36 : 26)) {
     const c = autour(m, min, 27), n = 4 + Math.floor(m.alea() * 5);
     for (let i = 0; i < n; i++, algues++) miette(m, 'algue', c.x + (m.alea() - 0.5) * 5 * U, c.y + (m.alea() - 0.5) * 5 * U);
   }
   while (viandes < (m.st.viande ? 5 : 2)) { const c = autour(m, min, 27); miette(m, 'viande', c.x, c.y); viandes++; }
-  for (let n = m.grosses.filter(g => !g.jardin).length; n < 4; n++) { const c = autour(m, partout ? 7 : 19, 27); grosse(m, c.x, c.y, 8 + Math.floor(m.alea() * 8)); }
+  for (let n = m.grosses.filter(g => !g.jardin).length; n < 3; n++) { const c = autour(m, partout ? 7 : 19, 27); grosse(m, c.x, c.y, 7 + Math.floor(m.alea() * 6)); }
   const debut = m.partie.temps < 45;
   for (let nb = m.betes.filter(b => !fixe(b)).length; nb < 24; nb++) {
     const choix = ESPECES.map(e => {
@@ -455,12 +455,13 @@ function manger(m, dt) {
   m.miettes = m.miettes.filter(f => !f.fini);
   if (!st.plantes) return;
   // On broute une grosse algue sur place, sauf si un chasseur rôde et qu'on retient son souffle
-  const alerte = m.betes.some(b => b.esp.humeur === 'chasseur' && b.repos <= 0 && (!b.cible || b.cible === j) && b.r > j.r * 0.87 && dist(b, j) < 7.5 * U + b.r), immobile = Math.hypot(j.vx, j.vy) < 1.4 * U;
+  const alerte = m.betes.some(b => b.esp.humeur === 'chasseur' && b.r > j.r * 0.87
+    && (b.cible ? memeCamp(b.cible, j) && dist(b, j) < 14 * U : b.repos <= 0 && dist(b, j) < (1 + 9 * vuDeLoin(m.partie)) * U + b.r + j.r)), immobile = Math.hypot(j.vx, j.vy) < 1.4 * U;
   for (const g of m.grosses) {
-    if (g.reste <= 0 || (alerte && immobile) || !bouches.some(b => dist(b, g) < g.r + 0.2 * j.r)) continue;
+    if (g.reste <= 0 || (alerte && immobile) || !(dist(j, g) < g.r || bouches.some(b => dist(b, g) < g.r + 0.2 * j.r))) continue; // dedans, on mange quel que soit le sens
     j.bouche = Math.max(j.bouche, 0.7); j.tMache = 0.3;
     if ((g.t -= dt) > 0) continue;
-    g.t = m.partie.social === 'solo' ? 0.17 : 0.24; g.reste--; // seul, personne ne se presse autour du plat m.partie.style.paisible++;
+    g.t = 0.4; g.reste--; m.partie.style.paisible++;
     evt(m, 'miam', { x: g.x + (m.alea() - 0.5) * g.r, y: g.y + (m.alea() - 0.5) * g.r, type: 'algue', n: 1 });
     gagner(m, 1);
   }
@@ -471,7 +472,7 @@ function gagner(m, n) {
   p.adn += n;
   if ((j.faim += n) >= 6) { j.faim = 0; if (j.pv < j.pvMax) { j.pv = Math.min(j.pvMax, j.pv + 1); evt(m, 'soin'); } }
   // Une bande bien nourrie se repeuple toute seule
-  if (p.bande < tailleBande(p) && (m.portee = (m.portee ?? 0) + n) >= 40) {
+  if (p.bande < tailleBande(p) && (m.portee = (m.portee ?? 0) + n) >= 30) {
     m.portee = 0; p.bande++;
     evt(m, 'renfort');
     m.renfort = true; // ajouté en fin de pas : on est peut-être en train de parcourir les bêtes
@@ -503,7 +504,7 @@ export function bruit(m) {
 
 function penser(m, b) {
   const { joueur: j, U, partie: p } = m, h = b.esp.humeur, dj = dist(b, j) - b.r - j.r;
-  const cache = m.mort || j.protege || (j.cachee && dj > 1.2 * U), flair = b.attire > 0 ? 24 : 8;
+  const cache = m.mort || j.protege || (j.cachee && dj > 0.3 * U), flair = b.attire > 0 ? 24 : 8;
   b.tPense = 0.2 + m.alea() * 0.2;
   // 1. Fuir : blessé, espèce qui craint le joueur, ou plus gros chasseur en approche
   if (b.fuite > 0 && b.menace && !b.menace.fini) { b.mode = 'fuite'; return; }
@@ -524,10 +525,10 @@ function penser(m, b) {
   if ((h === 'chasseur' || h === 'grognon') && b.repos <= 0) {
     let proie = null, best = h === 'chasseur' ? flair * U : 2.6 * U + b.r;
     // Un troupeau armé fait réfléchir ; un herbivore se repère de plus loin qu'un carnivore
-    const intimide = p.bande >= 3 && arme(m) && b.r < j.r * 1.45 && !b.attire, regime = m.st.viande ? (m.st.plantes ? 1 : 0.8) : 1.12;
+    const intimide = p.bande >= 3 && arme(m) && b.r < j.r * 1.45 && !b.attire, regime = m.st.viande ? (m.st.plantes ? 1 : 0.8) : 1.25;
     if (!cache && !intimide && dj < best * (b.attire > 0 ? 1 : vuDeLoin(p) * regime) && j.r < b.r * (h === 'chasseur' ? 1.15 : 1.5)) { proie = j; best = dj; }
     if (h === 'chasseur') for (const o of m.betes) {
-      if (o.esp === b.esp || o.partenaire || (o.membre && intimide) || o.r > b.r * 0.85) continue;
+      if (o.esp === b.esp || o.partenaire || (o.membre && (intimide || j.cachee)) || o.r > b.r * 0.85) continue;
       const d = (dist(o, b) - b.r - o.r) * (o.membre ? 1.1 : 1.3);
       if (d < best) { best = d; proie = o; }
     }
@@ -555,6 +556,9 @@ function penser(m, b) {
   }
   if (b.jardin && dist(b, b.jardin) > b.jardin.r) { b.algue = null; b.cap = Math.atan2(b.jardin.y - b.y, b.jardin.x - b.x); }
   else if (m.alea() < 0.15) b.cap += (m.alea() - 0.5) * 2;
+  // Un chasseur contourne les grosses algues, sinon il buterait sur qui s'y cache
+  const g = h === 'chasseur' && m.grosses.find(g => dist(g, b) < g.r + b.r + 1.5 * U);
+  if (g) b.cap = Math.atan2(b.y - g.y, b.x - g.x) + (m.alea() - 0.5);
 }
 
 function vivre(m, b, dt) {
@@ -660,7 +664,7 @@ const tombe = b => { b.fini = true; if (b.esp.humeur === 'gardien') b.jardin.gar
 function avaler(m, a, b) {
   tombe(b);
   evt(m, 'gobe', { x: b.x, y: b.y, c: b.corps.c1, joueur: !!a.joueur });
-  if (a.membre) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 2 }); gagner(m, 2); }
+  if (a.membre) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 3 }); gagner(m, 3); }
   else if (a.joueur) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 4 }); gagner(m, 4); }
   else { a.repos = 7; a.cible = null; a.mode = 'balade'; miette(m, 'viande', b.x, b.y, 2 * m.U); }
 }

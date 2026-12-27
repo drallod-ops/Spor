@@ -6,6 +6,8 @@ Un jeu d'évolution dans le navigateur : pars d'une cellule minuscule et fais gr
 
 Sur iPhone : ouvrir le lien dans Safari, bouton Partager, puis « Sur l'écran d'accueil ».
 
+Quatre façons de jouer : algues ou viande, seule ou en bande. Pour évoluer, il faut chanter, trouver un partenaire et pondre.
+
 ## Où en est le jeu
 - [x] 1. Cellule
 - [ ] 2. Créature

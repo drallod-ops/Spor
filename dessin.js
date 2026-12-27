@@ -330,16 +330,11 @@ export function dessinerCoquille(c, x, y, r, t) {
   c.restore();
 }
 
-export function dessinerNid(c, x, y, U, c1, t) {
+/** Là où l'espèce s'est reproduite la dernière fois. */
+export function dessinerOeufs(c, x, y, U, c1, t) {
   c.save(); c.translate(x, y);
-  halo(c, 0, 0, U * 5, 0.22);
-  c.setLineDash([U * 0.25, U * 0.35]); c.lineDashOffset = -t * U * 0.3; c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = U * 0.07; rond(c, 0, 0, U * 3.5); c.stroke(); c.setLineDash([]);
-  c.lineCap = 'round';
-  for (let n = 0; n < 12; n++) {
-    const a = n * TAU / 12, b = a + 0.9;
-    cerne(c, n % 2 ? '#c98f5b' : '#e0ad72', U * 0.26, '#6b4630', () => { c.moveTo(cos(a) * U * 1.25, sin(a) * U * 1.25); c.quadraticCurveTo(cos(a + 0.45) * U * 1.65, sin(a + 0.45) * U * 1.65, cos(b) * U * 1.25, sin(b) * U * 1.25); });
-  }
-  for (const [ex, ey] of [[-0.45, 0.2], [0.45, 0.25], [0, -0.45]]) {
+  halo(c, 0, 0, U * 2.6, 0.22);
+  for (const [ex, ey] of [[-0.5, 0.2], [0.5, 0.25], [0, -0.4]]) {
     const q = sin(t * 2 + ex * 9) * 0.04;
     ovale(c, ex * U, ey * U, U * (0.42 + q), U * (0.5 - q)); c.fillStyle = melange(c1, '#ffffff', 0.6); c.fill(); c.strokeStyle = melange(c1, ENCRE, 0.5); c.lineWidth = U * 0.08; c.stroke();
     c.fillStyle = c1; rond(c, ex * U + U * 0.1, ey * U + U * 0.1, U * 0.12); c.fill(); rond(c, ex * U - U * 0.14, ey * U - U * 0.05, U * 0.08); c.fill();

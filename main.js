@@ -12,7 +12,7 @@ const calme = matchMedia('(prefers-reduced-motion: reduce)');
 const debout = matchMedia('(orientation: portrait) and (pointer: coarse)');
 let L = 0, H = 0, t = 0, etat = 'titre';
 let partie = null, monde = null, cam = { x: 0, y: 0, z: 1, n: 1 }, secousse = 0, expression = null;
-let particules = [], choix = { regime: 'algues' }, tCinema = 0, tMort = 0, tSauve = 0;
+let particules = [], choix = { regime: 'algues', social: 'solo' }, tCinema = 0, tMort = 0, tSauve = 0;
 
 // ───────────── Sauvegarde ─────────────
 const lire = cle => { try { return JSON.parse(localStorage.getItem(cle)); } catch { return null; } };
@@ -59,24 +59,25 @@ const clicDoigt = (id, f) => {
 
 const NOMS = ['Blobi', 'Moumou', 'Pipou', 'Gluglu', 'Zouzou', 'Patapouf', 'Bouboule', 'Chamalo', 'Tiboudou', 'Glagla', 'Pistache', 'Nougat', 'Ploufi', 'Mirabelle', 'Zéphyrin', 'Bidule'];
 const nomAuHasard = () => { $('nom').value = NOMS[Math.random() * NOMS.length | 0]; };
-function choisir(regime) {
-  choix = { regime, corps: S.nouvellePartie('', regime).corps };
-  document.querySelectorAll('.regime').forEach(b => b.setAttribute('aria-pressed', b.dataset.regime === regime));
+function choisir(cle, valeur) {
+  choix[cle] = valeur;
+  choix.corps = S.nouvellePartie('', choix.regime).corps;
+  document.querySelectorAll('.option').forEach(b => b.setAttribute('aria-pressed', choix[b.dataset.cle] === b.dataset.valeur));
 }
 function creation() {
   const avant = S.valider(lire(CLE));
   if (avant && !avant.fini && !confirm('Commencer une nouvelle espèce effacera la partie en cours. Continuer ?')) return;
-  choisir('algues'); nomAuHasard(); aller('choix');
+  choisir('regime', 'algues'); choisir('social', 'solo'); nomAuHasard(); aller('choix');
 }
 clic('b-nouvelle', creation);
 clic('b-recommencer', creation);
 clic('b-retour', () => aller('titre'));
 clic('b-hasard', nomAuHasard);
-document.querySelectorAll('.regime').forEach(b => { b.onclick = () => { Son.reveiller(); Son.jouer('clic'); choisir(b.dataset.regime); }; });
+document.querySelectorAll('.option').forEach(b => { b.onclick = () => { Son.reveiller(); Son.jouer('clic'); choisir(b.dataset.cle, b.dataset.valeur); }; });
 clic('b-plonger', () => {
   const avant = S.valider(lire(CLE));
   if (avant?.fini) ecrire(CLE_ANCIENNES, [...(lire(CLE_ANCIENNES) ?? []), avant].slice(-20)); // elles reviendront dans les phases suivantes
-  partie = S.nouvellePartie($('nom').value.trim() || 'Blobi', choix.regime); sauver(); entrer();
+  partie = S.nouvellePartie($('nom').value.trim() || 'Blobi', choix.regime, choix.social); sauver(); entrer();
 });
 clic('b-continuer', () => { partie = S.valider(lire(CLE)); partie ? entrer() : aller('titre'); });
 clic('b-importer', () => $('fichier').click());
@@ -85,9 +86,10 @@ clicDoigt('b-reprendre', () => aller('jeu'));
 clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });
-clicDoigt('b-renaitre', () => { S.renaitre(monde); particules = []; sauver(); recadrer(); aller('jeu'); });
+clicDoigt('b-renaitre', () => { S.renaitre(monde); hudVu = ''; particules = []; sauver(); recadrer(); aller('jeu'); });
 clic('b-nager', () => { monde.surface = null; monde.joueur.protege = 4; aller('jeu'); });
-clicDoigt('b-evoluer', () => ouvrirEditeur());
+$('b-chant').addEventListener('pointerdown', () => { Son.reveiller(); chantVoulu = 0.2; });
+$('b-chant').onclick = () => { chantVoulu = 0.2; }; // clavier et lecteurs d’écran
 
 const libelles = () => {
   $('r-musique').textContent = `Musique : ${Son.reglages.musique ? 'oui' : 'non'}`;
@@ -110,20 +112,21 @@ function recadrer() { cam = { x: monde.joueur.x, y: monde.joueur.y, z: zoomVoulu
 
 // ───────────── Annonces et conseils ─────────────
 const annonces = [];
-let finAnnonce = 0;
+let finAnnonce = 0, cadreAnnonce = null;
 function annoncer(txt, fete = false) { if (annonces.length < 4 && !annonces.some(a => a.txt === txt)) annonces.push({ txt, fete }); }
 const dire = annoncer;
 function conseil(cle, txt) { if (!partie.vus.includes(cle)) { partie.vus.push(cle); annoncer(txt); } }
 function defiler() {
   if (t < finAnnonce) return;
   const el = $('annonce'), a = annonces.shift();
-  if (!a) { el.classList.remove('la'); return; }
+  if (!a) { el.classList.remove('la'); cadreAnnonce = null; return; }
   el.textContent = insec(a.txt); el.className = a.fete ? 'la fete' : 'la';
+  const q = el.getBoundingClientRect(); cadreAnnonce = { x: q.width / 2 + 28, y: q.bottom + 20 };
   finAnnonce = t + 2 + a.txt.length * 0.045;
 }
 
 // ───────────── Commandes ─────────────
-let joy = null, bondVoulu = 0, zapVoulu = 0;
+let joy = null, bondVoulu = 0, zapVoulu = 0, chantVoulu = 0;
 const touches = new Set();
 const DIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 toile.addEventListener('pointerdown', e => {
@@ -151,7 +154,7 @@ addEventListener('keydown', e => {
   if (etat !== 'jeu') return;
   if (DIR[e.code]) { touches.add(e.code); e.preventDefault(); }
   if (e.code === 'Space') { bondVoulu = 0.2; e.preventDefault(); }
-  if (e.code === 'KeyE' && !$('b-evoluer').hidden) ouvrirEditeur();
+  if (e.code === 'KeyE') chantVoulu = 0.2;
   if (e.code === 'KeyF') zapVoulu = 0.2;
 });
 addEventListener('keyup', e => touches.delete(e.code));
@@ -163,7 +166,7 @@ for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(e
 function entree() {
   let x = joy?.x ?? 0, y = joy?.y ?? 0;
   for (const k of touches) { x += DIR[k][0]; y += DIR[k][1]; }
-  return { x, y, bond: bondVoulu > 0, zap: zapVoulu > 0 };
+  return { x, y, bond: bondVoulu > 0, zap: zapVoulu > 0, chant: chantVoulu > 0 };
 }
 
 // ───────────── Événements du monde ─────────────
@@ -175,7 +178,7 @@ const texte = (x, y, txt, coul = '#fff') => particules.push({ x, y, vx: 0, vy: -
 const vu = e => Math.hypot(e.x - cam.x, e.y - cam.y) * cam.z < L * 0.6;
 
 const REACTIONS = {
-  miam(e) { Son.jouer(e.n > 1 ? 'gobe' : 'miam'); eclat(e.x, e.y, e.type === 'algue' ? '#a8f08a' : '#ffb3a0', 3, 2, 0.09); if (e.n > 1) { texte(e.x, e.y, `+${e.n}`, '#ffd257'); expression = ['content', 0.6]; } },
+  miam(e) { if (!e.allie) Son.jouer(e.n > 1 ? 'gobe' : 'miam'); eclat(e.x, e.y, e.type === 'algue' ? '#a8f08a' : '#ffb3a0', 3, 2, 0.09); if (e.n > 1) { texte(e.x, e.y, `+${e.n}`, '#ffd257'); expression = ['content', 0.6]; } },
   gobe(e) { if (vu(e)) eclat(e.x, e.y, e.c, 7, 3, 0.13); },
   bond(e) { Son.jouer('bond'); eclat(e.x, e.y, '#dffaff', 9, 2.5, 0.12); },
   mal(e) {
@@ -187,6 +190,20 @@ const REACTIONS = {
   zap(e) { if (vu(e)) { Son.jouer('zap'); particules.push({ ...e, anneau: e.r, coul: '#ffe45c', vx: 0, vy: 0, t: 0.45 }); } },
   pouet(e) { if (vu(e)) Son.jouer('pouet'); },
   soin() { Son.jouer('soin'); texte(monde.joueur.x, monde.joueur.y - monde.U, '♥', '#ff8f9b'); },
+  chant(e) {
+    Son.jouer('chant'); expression = ['content', 1.2]; annonces.length = 0; finAnnonce = 0;
+    for (const k of [0.45, 0.75, 1.1]) particules.push({ x: e.x, y: e.y, vx: 0, vy: 0, onde: 11 * monde.U * k, coul: '#ffb3d1', t: 1.1 });
+    conseil('chant', 'Quelqu’un a répondu ! Suis le cœur. Attention, les chasseurs aussi ont entendu.');
+  },
+  danse(e) { Son.jouer('danse'); expression = ['content', 3]; joy = null; },
+  ponte() { ouvrirEditeur(); },
+  parti() { annoncer('Ton partenaire s’est lassé d’attendre. Chante encore !'); },
+  releve(e) {
+    Son.jouer('releve'); secousse = 1; eclat(e.x, e.y, e.c, 18, 5, 0.17); expression = ['peur', 0.8];
+    annoncer(e.reste ? `Un compagnon prend la relève. Il en reste ${e.reste}.` : 'Un compagnon prend la relève. C’était le dernier !');
+  },
+  compagnon(e) { annoncer(e.reste ? 'Un compagnon est tombé.' : 'Tu es le dernier de la bande : mange pour la repeupler !'); },
+  renfort() { Son.jouer('soin'); annoncer('Un petit rejoint la bande !'); },
   repere(e) { if (vu(e.b)) { Son.jouer('alerte'); conseil('chasseur', `Un ${e.b.esp.nom} t’a repéré ! Quand il tremble, bondis sur le côté.`); } },
   esquive(e) { texte(monde.joueur.x, monde.joueur.y - monde.U * 1.3, 'Bien esquivé !', '#ffd257'); },
   ami(e) { conseil('ami', `Les ${e.b.esp.nom}s te trouvent sympathique : ils te suivent.`); if (vu(e.b)) texte(e.b.x, e.b.y - e.b.r, '♥', '#ff8f9b'); },
@@ -198,7 +215,7 @@ const REACTIONS = {
     Son.jouer('niveau'); Son.ambiance(e.n); expression = ['content', 2];
     for (const k of ['#ffd257', '#ff7a6b', '#7fe07a', '#8fd8ff']) eclat(monde.joueur.x, monde.joueur.y, k, 9, 8, 0.14);
     annoncer(`Tu grandis : ${S.NIVEAUX[e.n - 1]} !`, true);
-    conseil('niveau', 'Une place de plus pour une pièce, et un nouveau nid tout près.');
+    conseil('niveau', 'Tu as une place de plus pour une pièce.');
     sauver();
   },
   pret() { Son.jouer('niveau'); annoncer('Ton espèce est prête !', true); annoncer('La surface est tout en haut : nage !'); sauver(); },
@@ -207,6 +224,7 @@ const REACTIONS = {
     const lignes = [e.par ? `Un ${e.par} a eu raison de ${partie.nom}.` : `${partie.nom} a trop pris de coups.`];
     if (e.adn) lignes.push(`ADN perdu : ${e.adn}.`);
     if (e.laissee) lignes.push(`Ta pièce « ${S.PIECES[e.laissee].nom} » est restée là-bas. Suis la flèche rose pour la reprendre, sans mourir avant.`);
+    lignes.push(`${partie.social === 'bande' ? 'Trois cousins reprennent' : 'Un cousin reprend'} l’aventure, là où tu ${partie.generation > 1 ? 'as pondu' : 'es né'}.`);
     if (e.oubliee) lignes.push(`« ${S.PIECES[e.oubliee].nom} », laissée la fois d’avant, est perdue.`);
     $('mort-texte').replaceChildren(...paragraphes(lignes));
     sauver();
@@ -216,26 +234,30 @@ const REACTIONS = {
 };
 
 function conseils() {
-  const p = partie, j = monde.joueur;
+  const p = partie;
   conseil('nager', matchMedia('(pointer: coarse)').matches ? 'Glisse ton pouce gauche pour nager.' : 'Nage avec les flèches du clavier.');
   if (p.temps > 4) conseil('manger', monde.st.plantes ? 'Mange les algues vertes pour grandir.' : 'Gobe les boulettes roses et les plus petits que toi.');
   if (p.temps > 13) conseil('bond', matchMedia('(pointer: coarse)').matches ? 'Touche à droite pour faire un bond.' : 'Barre d’espace pour faire un bond.');
-  const prix = Math.min(...p.debloque.filter(id => !p.corps.pieces.some(q => q.id === id) || id === 'flagelle').map(id => S.PIECES[id].cout));
-  if (p.adn >= Math.max(30, prix) && p.corps.pieces.length < S.places(p.niveau)) conseil('nid', 'Assez d’ADN pour évoluer ! Suis l’œuf jusqu’à ton nid.');
-  $('b-evoluer').hidden = monde.mort || Math.hypot(j.x - p.nid.x, j.y - p.nid.y) > 3.5 * monde.U;
+  if (p.temps > 22 && p.bande) conseil('bande', 'Ta bande mange avec toi et te défend. Si tu tombes, un compagnon prend ta place.');
+  const chant = S.peutChanter(monde);
+  if (chant) conseil('evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.');
+  $('b-chant').hidden = !chant;
 }
 
 // ───────────── Affichage du monde ─────────────
 let hudVu = '';
 function hud() {
   const j = monde.joueur, p = partie, k = p.pret ? 1 : p.croissance / S.SEUILS[p.niveau - 1];
-  const cle = [Math.ceil(j.pv), j.pvMax, p.adn, p.niveau, k, monde.st.electrique].join();
+  const cle = [Math.ceil(j.pv), j.pvMax, p.adn, p.niveau, k, p.bande, p.corps.c1, monde.st.electrique].join();
   if (cle !== hudVu) {
     hudVu = cle;
     const pv = Math.max(0, Math.ceil(j.pv));
     $('coeurs').innerHTML = Array.from({ length: j.pvMax }, (_, i) => `<i class="${i < pv ? 'p' : ''}"></i>`).join('');
     $('coeurs').setAttribute('aria-label', `${pv} cœurs sur ${j.pvMax}`);
     $('adn-n').textContent = p.adn;
+    $('bande').hidden = p.social !== 'bande';
+    $('bande').innerHTML = Array.from({ length: S.tailleBande(p) }, (_, i) => `<i style="${i < p.bande ? `background:${p.corps.c1}` : ''}"></i>`).join('');
+    $('bande').setAttribute('aria-label', `${p.bande} compagnon${p.bande > 1 ? 's' : ''}`);
     $('jauge').innerHTML = S.SEUILS.map((_, i) => `<i style="--k:${i + 1 < p.niveau ? 1 : i + 1 === p.niveau ? k : 0}"></i>`).join('');
     $('taille').textContent = `${p.nom}, ${S.NIVEAUX[p.niveau - 1].toLowerCase()}`;
     $('b-zap').hidden = !monde.st.electrique;
@@ -258,7 +280,7 @@ function dessinerMonde() {
     g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.38, 'rgba(255,250,220,.75)'); g.addColorStop(1, 'rgba(255,250,220,0)');
     c.fillStyle = g; c.fillRect(cam.x - L / z, y - 30 * U, L / z * 2, 39 * U);
   }
-  if (visible(partie.nid, 5 * U)) D.dessinerNid(c, partie.nid.x, partie.nid.y, U, partie.corps.c1, t);
+  if (visible(partie.ponte, 2 * U)) D.dessinerOeufs(c, partie.ponte.x, partie.ponte.y, U, partie.corps.c1, t);
   for (const f of m.miettes) if (visible(f, f.r * 2)) (f.type === 'algue' ? D.dessinerAlgue : D.dessinerViande)(c, f, t);
   if (m.capsule) D.dessinerCoquille(c, m.capsule.x, m.capsule.y, U * 0.75, t);
   if (partie.perdue) { const q = partie.perdue; D.halo(c, q.x, q.y, U * 2.2, 0.6); D.vignette(c, q.piece.id, q.x, q.y + Math.sin(t * 2) * U * 0.1, U * 0.7, partie.corps.c1, partie.corps.c2, t); }
@@ -267,13 +289,14 @@ function dessinerMonde() {
   for (const b of [...m.betes].sort((a, b) => b.r - a.r)) {
     if (!visible(b, b.r * 2.6)) continue;
     const cible = b.cible ?? (b.mode === 'fuite' ? b.menace : b.mode === 'suit' ? j : null);
-    const humeur = b.tMal > 0 || b.sonne > 0 ? 'mal' : b.mode === 'fuite' ? 'peur' : b.mode === 'chasse' ? 'colere' : b.mode === 'suit' ? 'content' : 'normal';
+    const humeur = b.tMal > 0 || b.sonne > 0 ? 'mal' : b.partenaire ? 'content' : b.mode === 'fuite' || (b.membre && b.fuite > 0) ? 'peur' : b.mode === 'chasse' || (b.membre && b.cible) ? 'colere' : b.mode === 'suit' ? 'content' : 'normal';
     const tremble = b.arme > 0 ? Math.sin(t * 60) * b.r * 0.06 : 0;
     D.dessinerBete(c, b.corps, b.x + tremble, b.y, b.r, b.ph, {
       dir: b.dir, humeur, cligne: cligne(b.r), ouvre: Math.max(b.bouche, b.arme > 0 || b.tCharge ? 1 : 0), etire: b.tCharge ? 0.12 : 0,
       regard: cible ? { x: cible.x - b.x, y: cible.y - b.y } : { x: Math.cos(b.dir), y: Math.sin(b.dir) }, flash: b.tMal > 0.1 ? 1 : 0,
     });
     if (b.pv < b.pvMax) { c.fillStyle = 'rgba(20,20,60,.5)'; c.fillRect(b.x - b.r * 0.7, b.y - b.r * 1.75, b.r * 1.4, U * 0.16); c.fillStyle = '#ff7a6b'; c.fillRect(b.x - b.r * 0.7, b.y - b.r * 1.75, b.r * 1.4 * b.pv / b.pvMax, U * 0.16); }
+    if (b.partenaire) { c.fillStyle = '#ff6f9d'; coeur(b.x, b.y - b.r * 1.9 + Math.sin(t * 4) * U * 0.12, U * 0.45); }
     if (b.cible === j) {
       c.font = `900 ${U * (b.arme > 0 ? 1.3 : 0.9)}px ui-rounded, system-ui`; c.textAlign = 'center'; c.lineWidth = U * 0.2; c.lineJoin = 'round';
       c.strokeStyle = D.ENCRE; c.strokeText('!', b.x, b.y - b.r * 1.5); c.fillStyle = b.arme > 0 ? '#ff5a5a' : '#ffd257'; c.fillText('!', b.x, b.y - b.r * 1.5);
@@ -284,13 +307,15 @@ function dessinerMonde() {
     if (j.protege && !partie.fini) { c.globalAlpha = 0.3 + 0.2 * Math.sin(t * 8); c.strokeStyle = '#fff'; c.lineWidth = U * 0.1; c.beginPath(); c.arc(j.x, j.y, j.r * 1.75, 0, 7); c.stroke(); c.globalAlpha = 1; }
     const v = Math.hypot(j.vx, j.vy);
     D.dessinerBete(c, partie.corps, j.x, j.y, j.r, j.ph, {
-      dir: j.dir, humeur: expression?.[0] ?? (j.chasseurs ? 'peur' : j.tCharge && m.st.viande ? 'colere' : 'normal'), cligne: cligne(1), ouvre: j.bouche,
+      dir: j.dir, humeur: expression?.[0] ?? (j.chasseurs ? 'peur' : j.tCharge && m.st.viande ? 'colere' : m.danse ? 'content' : 'normal'), cligne: cligne(1), ouvre: j.bouche,
       regard: v > U ? { x: j.vx, y: j.vy } : { x: Math.cos(j.dir), y: Math.sin(j.dir) }, etire: j.tCharge ? 0.18 : 0, flash: j.tMal > 0.75 ? 1 : j.tMal > 0 ? (Math.sin(t * 40) > 0 ? 0.6 : 0) : 0,
     });
   }
   for (const p of particules) {
     c.globalAlpha = Math.min(1, p.t * 2.5); c.fillStyle = p.coul;
     if (p.txt) { c.font = `900 ${U * 0.7}px ui-rounded, system-ui`; c.textAlign = 'center'; c.strokeStyle = D.ENCRE; c.lineWidth = U * 0.16; c.lineJoin = 'round'; c.strokeText(p.txt, p.x, p.y); c.fillText(p.txt, p.x, p.y); }
+    else if (p.onde) { c.strokeStyle = p.coul; c.lineWidth = U * 0.18; c.beginPath(); c.arc(p.x, p.y, p.onde * (1.1 - p.t), 0, 7); c.stroke(); }
+    else if (p.coeur) coeur(p.x, p.y, p.r);
     else if (p.anneau) { c.strokeStyle = p.coul; c.lineWidth = U * 0.3 * p.t * 2; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, R = p.anneau * (1 - p.t * 1.2) * (i % 2 ? 1 : 0.88); c.lineTo(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R); } c.stroke(); }
     else { c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
   }
@@ -299,7 +324,7 @@ function dessinerMonde() {
 
   // Flèches vers ce qui est hors de l'écran
   if (!m.mort) {
-    fleche(partie.nid, '#fff6e3', (x, y) => { c.fillStyle = D.melange(partie.corps.c1, '#ffffff', 0.4); c.beginPath(); c.ellipse(x, y, 7, 9, 0, 0, 7); c.fill(); });
+    if (m.partenaire) fleche(m.partenaire, '#fff6e3', (x, y) => { c.fillStyle = '#ff4f86'; coeur(x, y, 8 + Math.sin(t * 6)); });
     if (m.capsule) fleche(m.capsule, '#ffd257', (x, y) => D.dessinerCoquille(c, x, y, 9, 0));
     if (partie.perdue) fleche(partie.perdue, '#ff9fc0', (x, y) => D.vignette(c, partie.perdue.piece.id, x, y, 9, partie.corps.c1, partie.corps.c2));
     if (m.surface && !partie.fini) fleche({ x: j.x, y: m.surface.y }, '#8ff0ff', (x, y) => { c.fillStyle = '#ffb02e'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); });
@@ -311,11 +336,19 @@ function dessinerMonde() {
   }
 }
 
+function coeur(x, y, r) {
+  c.beginPath(); c.moveTo(x, y + r);
+  c.bezierCurveTo(x - r * 1.9, y - r * 0.2, x - r * 0.8, y - r * 1.4, x, y - r * 0.45);
+  c.bezierCurveTo(x + r * 0.8, y - r * 1.4, x + r * 1.9, y - r * 0.2, x, y + r); c.fill();
+}
+
 function fleche(o, coul, icone) {
   const dx = (o.x - cam.x) * cam.z, dy = (o.y - cam.y) * cam.z, mx = L / 2 - marges.x - 26, my = H / 2 - (dy < 0 ? 78 : 30); // sous les compteurs
   if (Math.abs(dx) < L / 2 && Math.abs(dy) < H / 2) return;
-  const k = Math.min(mx / Math.abs(dx || 1), my / Math.abs(dy || 1)), y = H / 2 + dy * k, a = Math.atan2(dy, dx);
+  const k = Math.min(mx / Math.abs(dx || 1), my / Math.abs(dy || 1)), a = Math.atan2(dy, dx);
+  const y = H / 2 + dy * k;
   let x = L / 2 + dx * k;
+  if (cadreAnnonce && y < cadreAnnonce.y && Math.abs(x - L / 2) < cadreAnnonce.x) x = L / 2 + (dx < 0 ? -1 : 1) * cadreAnnonce.x; // à côté du message affiché
   if (y > H - 135) x = Math.min(x, L - marges.x - (monde.st.electrique ? 225 : 140)); // à côté des boutons
   c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = D.ENCRE; c.lineWidth = 3; c.lineJoin = 'round';
   c.beginPath(); c.arc(0, 0, 16, 0.55, Math.PI * 2 - 0.55); c.lineTo(25, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
@@ -343,15 +376,16 @@ function ouvrirEditeur() {
   if (!partie.vus.includes('editeur')) partie.vus.push('editeur');
 }
 $('ed-fin').onclick = () => {
-  Son.jouer('trouve'); S.majCorps(monde); monde.joueur.protege = 3; hudVu = ''; sauver(); aller('jeu');
+  Son.jouer('trouve'); S.naitre(monde); hudVu = ''; sauver(); aller('jeu');
+  annoncer(`Génération ${partie.generation} !`, true);
 };
 document.querySelectorAll('#onglets button').forEach(b => { b.onclick = () => { ed.onglet = b.dataset.onglet; ed.choisie = -1; Son.jouer('clic'); majEditeur(); if (ed.onglet === 'forme') info('Tire sur les points pour modeler le corps.'); if (ed.onglet === 'couleurs') info('Purement décoratif, donc très important.'); $('ed-liste').scrollTop = 0; }; });
 
 function majEditeur() {
-  const p = partie, liste = $('ed-liste'), st = S.stats(p.corps), libres = S.places(p.niveau) - p.corps.pieces.length;
+  const p = partie, liste = $('ed-liste'), st = S.stats(p.corps, p.social), libres = S.places(p.niveau) - p.corps.pieces.length;
   document.querySelectorAll('#onglets button').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === ed.onglet));
   $('ed-compte').innerHTML = `<i class="helice"></i> <b>${p.adn}</b> ADN<br><b>${libres}</b> place${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}`;
-  const barres = { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.4 + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 3.5) / 4.5 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 0.9, Agilité: (st.accel - 0.6) / 1.9 };
+  const barres = { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.33 + p.bande * 0.04 + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 2.5) / 8 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 1.3, Agilité: (st.accel - 0.6) / 1.9 };
   $('ed-stats').innerHTML = Object.entries(barres).map(([n, v]) => `<div>${n}<i style="--k:${Math.max(0.04, Math.min(1, v))}"></i></div>`).join('');
   const bouche = p.corps.pieces.some(q => S.PIECES[q.id].genre === 'Bouches');
   $('ed-fin').disabled = !bouche; $('ed-fin').textContent = bouche ? 'C’est prêt !' : 'Il faut une bouche';
@@ -398,22 +432,22 @@ function cartePiece(id, q) {
   }
   const k = document.createElement('canvas'); k.width = 156; k.height = 138;
   D.vignette(k.getContext('2d'), id, 78, S.estOeil(id) ? 76 : id === 'flagelle' ? 84 : 96, id === 'flagelle' ? 62 : 88, partie.corps.c1, partie.corps.c2);
-  const prix = document.createElement('small'); prix.innerHTML = `<i class="helice"></i> ${q.cout}`;
+  const prix = document.createElement('small'); prix.innerHTML = `<i class="helice"></i> ${S.prix(partie, id)}`;
   b.append(k, q.nom, prix);
-  if (partie.adn < q.cout || partie.corps.pieces.length >= S.places(partie.niveau)) b.classList.add('cher');
+  if (partie.adn < S.prix(partie, id) || partie.corps.pieces.length >= S.places(partie.niveau)) b.classList.add('cher');
   b.onpointerdown = e => { ed.carte = { id, x: e.clientX, y: e.clientY }; };
   b.onclick = () => { if (ed.glisse) { ed.glisse = false; return; } if (ajouter(id)) { Son.jouer('pose'); majEditeur(); } };
   return b;
 }
 
 function ajouter(id) {
-  const q = S.PIECES[id], p = partie;
+  const q = S.PIECES[id], p = partie, prix = S.prix(p, id);
   if (p.corps.pieces.length >= S.places(p.niveau)) { Son.jouer('bloque'); info('Plus de place : retire une pièce, ou grandis.'); return false; }
-  if (p.adn < q.cout) { Son.jouer('bloque'); info(`Il te manque ${q.cout - p.adn} ADN.`); return false; }
+  if (p.adn < prix) { Son.jouer('bloque'); info(`Il te manque ${prix - p.adn} ADN.`); return false; }
   let a = q.a;
   const pris = a => p.corps.pieces.some(o => S.estOeil(o.id) === S.estOeil(id) && Math.abs(S.angleReel(o) - a) < 0.32);
   for (const d of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8]) if (q.a + d >= 0 && q.a + d <= Math.PI && !pris(q.a + d)) { a = q.a + d; break; }
-  p.adn -= q.cout;
+  p.adn -= prix;
   p.corps.pieces.push({ id, a, r: 0.55 });
   ed.choisie = p.corps.pieces.length - 1;
   info(`${q.nom} : ${q.txt.toLowerCase()}.`);
@@ -421,7 +455,7 @@ function ajouter(id) {
 }
 function oter(i) {
   const [q] = partie.corps.pieces.splice(i, 1);
-  partie.adn += S.PIECES[q.id].cout; ed.choisie = -1;
+  partie.adn += S.prix(partie, q.id); ed.choisie = -1;
   Son.jouer('ote'); info(`${S.PIECES[q.id].nom} retirée : ADN remboursé.`); majEditeur();
 }
 $('ed-oter').onclick = () => { if (ed.choisie >= 0) oter(ed.choisie); };
@@ -483,8 +517,9 @@ function dessinerEditeur() {
 function ecranFin() {
   const p = partie, h = S.HERITAGE[S.styleDominant(p)], kills = Object.values(p.tues).reduce((a, b) => a + b, 0), min = Math.max(1, Math.round(p.temps / 60));
   $('fin-titre').textContent = `${p.nom} sort de l’eau !`;
-  const l = [`${min} minute${min > 1 ? 's' : ''} de nage, ${kills} adversaire${kills > 1 ? 's' : ''} vaincu${kills > 1 ? 's' : ''}, ${p.morts} mort${p.morts > 1 ? 's' : ''}.`,
-    `Ton style : ${h.titre.toLowerCase()}. Tu gagnes le pouvoir « ${h.pouvoir} ». ${h.txt}`, 'La suite, sur la terre ferme, arrive bientôt. Ta créature est gardée au chaud.'];
+  const suite = p.social === 'bande' ? 'Ta bande deviendra une grande tribu.' : 'Ton solitaire deviendra un chef redoutable.';
+  const l = [`${p.generation} génération${p.generation > 1 ? 's' : ''}, ${min} minute${min > 1 ? 's' : ''} de nage, ${kills} adversaire${kills > 1 ? 's' : ''} vaincu${kills > 1 ? 's' : ''}, ${p.morts} mort${p.morts > 1 ? 's' : ''}.`,
+    `Ton style : ${h.titre.toLowerCase()}. Tu gagnes le pouvoir « ${h.pouvoir} ». ${h.txt}`, `${suite} La suite, sur la terre ferme, arrive bientôt.`];
   $('fin-texte').replaceChildren(...paragraphes(l));
   aller('fin');
 }
@@ -501,7 +536,7 @@ addEventListener('resize', () => { taille(); setTimeout(taille, 300); }); taille
 debout.addEventListener('change', () => { if (debout.matches && etat === 'jeu') aller('pause'); });
 
 function avancerJeu(dt) {
-  bondVoulu -= dt; zapVoulu -= dt;
+  bondVoulu -= dt; zapVoulu -= dt; chantVoulu -= dt;
   const e = entree();
   S.pas(monde, dt, e);
   if (monde.joueur.tCharge) bondVoulu = 0;
@@ -523,6 +558,7 @@ function image(maintenant) {
     const n = Math.ceil(dt / 0.018);
     for (let i = 0; i < n && etat === 'jeu'; i++) avancerJeu(dt / n);
     particulesAvancent(dt);
+    if (monde.danse && Math.random() < dt * 12) particules.push({ x: monde.centre.x + (Math.random() - 0.5) * 3 * monde.U, y: monde.centre.y, vx: 0, vy: -3 * monde.U, coeur: true, r: monde.U * (0.2 + Math.random() * 0.2), coul: '#ff6f9d', t: 1.1 });
     secousse = Math.max(0, secousse - dt * 4);
     if (expression && (expression[1] -= dt) <= 0) expression = null;
     const j = monde.joueur, k = 1 - Math.exp(-5 * dt), kz = 1 - Math.exp(-1.8 * dt);
@@ -538,7 +574,9 @@ function image(maintenant) {
   else if (etat === 'fin') D.dessinerBond(c, L, H, partie.corps, 2, t);
   else {
     D.dessinerFond(c, L, H, t * 60, 0, 1, etat === 'titre' ? 2.2 : 1.6, t);
-    if (etat === 'choix') D.dessinerBete(c, choix.corps, L * 0.24, H * 0.5, H * 0.17, t, { dir: Math.sin(t * 0.8) * 0.12, humeur: 'normal', cligne: cligne(1), regard: { x: 1, y: Math.sin(t) * 0.4 } });
+    if (etat === 'choix' && choix.social === 'bande') for (const [i, x, y] of [[1, 0.1, 0.2], [2, 0.33, 0.17], [3, 0.12, 0.82], [4, 0.33, 0.84]])
+      D.dessinerBete(c, choix.corps, L * x, H * y + Math.sin(t * 1.4 + i) * 5, H * 0.075, t + i, { dir: Math.sin(t * 0.8 + i) * 0.15, humeur: 'normal', cligne: cligne(i), regard: { x: 1, y: 0 } });
+    if (etat === 'choix') D.dessinerBete(c, choix.corps, L * 0.2, H * 0.5, H * (choix.social === 'bande' ? 0.12 : 0.15), t, { dir: Math.sin(t * 0.8) * 0.12, humeur: 'normal', cligne: cligne(1), regard: { x: 1, y: Math.sin(t) * 0.4 } });
     else for (const [i, x, y, r, dir] of [[2, 0.12, 0.62, 0.1, 0.2], [12, 0.88, 0.6, 0.12, Math.PI + 0.25], [4, 0.95, 0.2, 0.06, Math.PI - 0.3], [0, 0.07, 0.24, 0.045, 0.3], [8, 0.5, 0.45, 0.125, 0]])
       D.dessinerBete(c, i === 8 ? titreCorps : S.ESPECES[i].corps, L * x, H * y + Math.sin(t * 1.2 + i) * 7, H * r, t + i, { dir: dir + Math.sin(t * 0.7 + i) * 0.1, humeur: i === 8 ? 'content' : 'normal', cligne: cligne(i), regard: { x: Math.cos(dir), y: Math.sin(t * 0.5) * 0.6 } });
   }

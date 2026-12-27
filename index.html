@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Petit Bond</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pars d’une cellule minuscule et fais grandir ta drôle d’espèce. Un jeu à jouer dans le navigateur.">
+<meta name="theme-color" content="#231f5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Petit Bond">
+<meta property="og:title" content="Petit Bond">
+<meta property="og:description" content="Mange, évolue, bondis hors de l’eau.">
+<meta property="og:image" content="https://drallod-ops.github.io/Spor/icone-512.png">
+<link rel="icon" href="icone-180.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body data-etat="titre">
+<canvas id="toile" aria-label="Zone de jeu"></canvas>
+
+<div id="hud" data-pour="jeu">
+  <div id="hautgauche"><div id="coeurs" role="img"></div><div id="adn"><i class="helice"></i><b id="adn-n">0</b></div></div>
+  <div id="croissance"><div id="jauge" role="img"></div><span id="taille"></span></div>
+  <button id="b-pause" class="rond" aria-label="Pause"><i></i></button>
+  <button id="b-evoluer" class="gros" hidden>Évoluer</button>
+  <div id="actions"><button id="b-zap" class="action" hidden>Zap</button><button id="b-bond" class="action">Bond</button></div>
+</div>
+
+<section class="ecran" data-pour="titre">
+  <h1>Petit Bond</h1>
+  <p>Mange, évolue, sors de l’eau.</p>
+  <div class="rang"><button id="b-continuer" class="gros" hidden>Continuer</button><button id="b-nouvelle" class="gros">Nouvelle espèce</button></div>
+  <div class="rang petit"><button id="b-importer" class="lien">Reprendre une sauvegarde</button></div>
+</section>
+
+<section class="ecran cote" data-pour="choix">
+  <div class="carte">
+    <h2>Ta petite bête mange…</h2>
+    <div class="rang" id="regimes">
+      <button class="regime" data-regime="algues" aria-pressed="true"><b>Des algues</b><span>Plus tranquille</span></button>
+      <button class="regime" data-regime="viande" aria-pressed="false"><b>De la viande</b><span>Plus corsé</span></button>
+    </div>
+    <label for="nom">Elle s’appelle</label>
+    <div class="rang"><input id="nom" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="done"><button id="b-hasard" class="doux">Autre nom</button></div>
+    <div class="rang"><button id="b-retour" class="doux">Retour</button><button id="b-plonger" class="gros">Plonger</button></div>
+  </div>
+</section>
+
+<section id="editeur" data-pour="editeur">
+  <div class="panneau" id="ed-gauche">
+    <div id="onglets" role="tablist"><button role="tab" data-onglet="pieces">Pièces</button><button role="tab" data-onglet="forme">Forme</button><button role="tab" data-onglet="couleurs">Couleurs</button></div>
+    <div id="ed-liste"></div>
+  </div>
+  <div id="ed-zone"><p id="ed-info" aria-live="polite"></p><button id="ed-oter" class="doux" hidden>Retirer</button></div>
+  <div class="panneau" id="ed-droite">
+    <div id="ed-compte"></div>
+    <div id="ed-stats"></div>
+    <button id="ed-fin" class="gros">C’est prêt !</button>
+  </div>
+</section>
+
+<section class="ecran voile" data-pour="pause">
+  <div class="carte">
+    <h2>Pause</h2>
+    <button id="b-reprendre" class="gros">Reprendre</button>
+    <div class="rang"><button id="r-musique" class="doux"></button><button id="r-bruits" class="doux"></button></div>
+    <div class="rang"><button id="b-exporter" class="doux">Exporter ma partie</button><button id="b-quitter" class="doux">Quitter</button></div>
+  </div>
+</section>
+
+<section class="ecran voile" data-pour="mort">
+  <div class="carte"><h2>Aïe !</h2><div id="mort-texte"></div><button id="b-renaitre" class="gros">Repartir du nid</button></div>
+</section>
+
+<section class="ecran cote" data-pour="fin">
+  <div class="carte"><h2 id="fin-titre"></h2><div id="fin-texte"></div>
+    <div class="rang"><button id="b-nager" class="doux">Nager encore</button><button id="b-exporter2" class="doux">Exporter</button><button id="b-recommencer" class="gros">Nouvelle espèce</button></div></div>
+</section>
+
+<div id="annonce" aria-live="polite"></div>
+<div id="tourne"><div><i></i><p>Tourne ton téléphone<br>pour jouer</p></div></div>
+<input id="fichier" type="file" accept=".json,application/json" hidden>
+<noscript>Petit Bond a besoin de JavaScript pour fonctionner.</noscript>
+</body>
+</html>

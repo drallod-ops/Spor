@@ -47,6 +47,15 @@ function aller(e) {
   if (e === 'titre') $('b-continuer').hidden = !S.valider(lire(CLE));
 }
 const clic = (id, f) => { $(id).onclick = () => { Son.reveiller(); Son.jouer('clic'); f(); }; };
+// Pas de « click » sur téléphone tant qu'un autre doigt touche l'écran : ces boutons réagissent donc au doigt lui-même.
+const clicDoigt = (id, f) => {
+  clic(id, f);
+  $(id).addEventListener('touchend', e => {
+    const d = e.changedTouches[0];
+    e.preventDefault(); // évite un second déclenchement par « click »
+    if ($(id).contains(document.elementFromPoint(d.clientX, d.clientY))) $(id).onclick();
+  });
+};
 
 const NOMS = ['Blobi', 'Moumou', 'Pipou', 'Gluglu', 'Zouzou', 'Patapouf', 'Bouboule', 'Chamalo', 'Tiboudou', 'Glagla', 'Pistache', 'Nougat', 'Ploufi', 'Mirabelle', 'Zéphyrin', 'Bidule'];
 const nomAuHasard = () => { $('nom').value = NOMS[Math.random() * NOMS.length | 0]; };
@@ -71,14 +80,14 @@ clic('b-plonger', () => {
 });
 clic('b-continuer', () => { partie = S.valider(lire(CLE)); partie ? entrer() : aller('titre'); });
 clic('b-importer', () => $('fichier').click());
-clic('b-pause', () => { sauver(); aller('pause'); });
-clic('b-reprendre', () => aller('jeu'));
+clicDoigt('b-pause', () => { sauver(); aller('pause'); });
+clicDoigt('b-reprendre', () => aller('jeu'));
 clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });
-clic('b-renaitre', () => { S.renaitre(monde); particules = []; sauver(); recadrer(); aller('jeu'); });
+clicDoigt('b-renaitre', () => { S.renaitre(monde); particules = []; sauver(); recadrer(); aller('jeu'); });
 clic('b-nager', () => { monde.surface = null; monde.joueur.protege = 4; aller('jeu'); });
-clic('b-evoluer', () => ouvrirEditeur());
+clicDoigt('b-evoluer', () => ouvrirEditeur());
 
 const libelles = () => {
   $('r-musique').textContent = `Musique : ${Son.reglages.musique ? 'oui' : 'non'}`;
@@ -126,6 +135,8 @@ toile.addEventListener('pointerdown', e => {
 });
 addEventListener('pointermove', e => {
   if (ed.prise || ed.carte) return edBouge(e);
+  // Pouce resté posé pendant un écran (mort, pause) : il reprend la main sans devoir se relever
+  if (!joy && etat === 'jeu' && e.pointerType === 'touch' && e.target === toile && e.clientX <= L * 0.55) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
   if (joy?.id !== e.pointerId) return;
   const R = 52, dx = e.clientX - joy.x0, dy = e.clientY - joy.y0, d = Math.hypot(dx, dy);
   if (d > R) { joy.x0 += dx * (1 - R / d); joy.y0 += dy * (1 - R / d); } // le manche suit le pouce

@@ -309,6 +309,38 @@ export function dessinerAlgue(c, f, t) {
   c.restore();
 }
 
+/** Grosse algue : elle se dégarnit à mesure qu'on la broute. */
+export function dessinerGrosse(c, g, t, alpha = 1) {
+  c.save(); c.translate(g.x, g.y); c.globalAlpha = alpha;
+  const r = g.r, k = g.reste / g.max;
+  for (const [rang, n, long, clair] of [[0, 9, 1.05, '#3f9e58'], [1, 7, 0.8, '#5fc46a'], [2, 5, 0.52, '#93e07c']]) {
+    for (let i = 0; i < n; i++) {
+      if (des(i, rang, 5) > 0.25 + k * 0.8) continue; // feuille déjà mangée
+      const a = i / n * TAU + rang * 0.5 + g.ph + sin(t * 1.1 + i + rang) * 0.07, L = r * long * (0.9 + 0.15 * sin(t * 1.4 + i * 2));
+      c.save(); c.rotate(a);
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(L * 0.45, -r * 0.3, L, 0); c.quadraticCurveTo(L * 0.45, r * 0.3, 0, 0); c.closePath();
+      c.fillStyle = clair; c.fill(); c.strokeStyle = '#1b5a44'; c.lineWidth = r * 0.045; c.lineJoin = 'round'; c.stroke();
+      c.beginPath(); c.moveTo(L * 0.15, 0); c.lineTo(L * 0.75, 0); c.lineWidth = r * 0.025; c.stroke();
+      c.restore();
+    }
+  }
+  rond(c, 0, 0, r * 0.13); c.fillStyle = '#e4ffb0'; c.fill(); c.strokeStyle = '#1b5a44'; c.lineWidth = r * 0.04; c.stroke();
+  c.restore();
+}
+
+/** Le tour du jardin : un parterre et des fleurs-coraux, dorées une fois conquis. */
+export function dessinerJardin(c, J, t) {
+  c.save(); c.translate(J.x, J.y);
+  c.globalAlpha = 0.16; c.fillStyle = J.conquis ? '#ffe9a0' : '#7fe0a0'; rond(c, 0, 0, J.r * 1.15); c.fill(); c.globalAlpha = 1;
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * TAU, k = J.r * (0.03 + 0.012 * (i % 3)), x = cos(a) * J.r * 1.15, y = sin(a) * J.r * 1.15 + sin(t * 1.5 + i) * J.r * 0.006;
+    c.fillStyle = '#7a2f55'; for (let n = 0; n < 5; n++) { rond(c, x + cos(n * TAU / 5 + i) * k, y + sin(n * TAU / 5 + i) * k, k * 0.95); c.fill(); }
+    c.fillStyle = J.conquis ? '#ffd257' : i % 2 ? '#ff8fb0' : '#ffb35c'; for (let n = 0; n < 5; n++) { rond(c, x + cos(n * TAU / 5 + i) * k, y + sin(n * TAU / 5 + i) * k, k * 0.7); c.fill(); }
+    c.fillStyle = '#fff3c4'; rond(c, x, y, k * 0.6); c.fill();
+  }
+  c.restore();
+}
+
 export function dessinerViande(c, f, t) {
   c.save(); c.translate(f.x, f.y + sin(t * 2 + f.ph) * f.r * 0.15); c.rotate(f.ph + sin(t + f.ph) * 0.3);
   const r = f.r * 1.05;

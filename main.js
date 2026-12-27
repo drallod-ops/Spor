@@ -204,6 +204,10 @@ const REACTIONS = {
   },
   compagnon(e) { annoncer(e.reste ? 'Un compagnon est tombé.' : 'Tu es le dernier de la bande : mange pour la repeupler !'); },
   renfort() { Son.jouer('soin'); annoncer('Un petit rejoint la bande !'); },
+  jardin() { conseil('jardin', 'Un jardin gardé ! À piller ou à conquérir : suis la feuille.'); },
+  gardien(e) { if (vu(e.b)) Son.jouer('alerte'); conseil('gardien', S.arme(monde) ? 'Les gardiens défendent le jardin : esquive leur charge, puis frappe !' : 'Sans arme, impossible de battre les gardiens. Vole la coquille et file !'); },
+  conquis(e) { Son.jouer('trouve'); for (const k of ['#ffd257', '#7fe07a']) eclat(e.x, e.y, k, 16, 7, 0.16); texte(e.x, e.y, `+${e.n}`, '#ffd257'); annoncer('Jardin conquis !', true); expression = ['content', 1.5]; },
+  charognard() { Son.jouer('alerte'); conseil('charognard', 'Ta prise attire un rival : mange vite !'); },
   repere(e) { if (vu(e.b)) { Son.jouer('alerte'); conseil('chasseur', `Un ${e.b.esp.nom} t’a repéré ! Quand il tremble, bondis sur le côté.`); } },
   esquive(e) { texte(monde.joueur.x, monde.joueur.y - monde.U * 1.3, 'Bien esquivé !', '#ffd257'); },
   ami(e) { conseil('ami', `Les ${e.b.esp.nom}s te trouvent sympathique : ils te suivent.`); if (vu(e.b)) texte(e.b.x, e.b.y - e.b.r, '♥', '#ff8f9b'); },
@@ -224,7 +228,7 @@ const REACTIONS = {
     const lignes = [e.par ? `Un ${e.par} a eu raison de ${partie.nom}.` : `${partie.nom} a trop pris de coups.`];
     if (e.adn) lignes.push(`ADN perdu : ${e.adn}.`);
     if (e.laissee) lignes.push(`Ta pièce « ${S.PIECES[e.laissee].nom} » est restée là-bas. Suis la flèche rose pour la reprendre, sans mourir avant.`);
-    lignes.push(`${partie.social === 'bande' ? 'Trois cousins reprennent' : 'Un cousin reprend'} l’aventure, là où tu ${partie.generation > 1 ? 'as pondu' : 'es né'}.`);
+    lignes.push(`${partie.social === 'bande' ? 'Deux cousins reprennent' : 'Un cousin reprend'} l’aventure, là où tu ${partie.generation > 1 ? 'as pondu' : 'es né'}.`);
     if (e.oubliee) lignes.push(`« ${S.PIECES[e.oubliee].nom} », laissée la fois d’avant, est perdue.`);
     $('mort-texte').replaceChildren(...paragraphes(lignes));
     sauver();
@@ -236,16 +240,21 @@ const REACTIONS = {
 function conseils() {
   const p = partie;
   conseil('nager', matchMedia('(pointer: coarse)').matches ? 'Glisse ton pouce gauche pour nager.' : 'Nage avec les flèches du clavier.');
-  if (p.temps > 4) conseil('manger', monde.st.plantes ? 'Mange les algues vertes pour grandir.' : 'Gobe les boulettes roses et les plus petits que toi.');
+  if (p.temps > 4) conseil('manger', monde.st.plantes ? 'Mange les algues. Les grosses nourrissent bien plus : reste dedans.' : 'Chasse les plus petits que toi : il y a peu de restes à ramasser.');
   if (p.temps > 13) conseil('bond', matchMedia('(pointer: coarse)').matches ? 'Touche à droite pour faire un bond.' : 'Barre d’espace pour faire un bond.');
-  if (p.temps > 22 && p.bande) conseil('bande', 'Ta bande mange avec toi et te défend. Si tu tombes, un compagnon prend ta place.');
+  if (p.temps > 20) monde.st.viande
+    ? conseil('furtif', 'Les proies t’entendent dans le cercle. Approche doucement, puis bondis !')
+    : conseil('cachette', 'Un chasseur ? Reste immobile dans une grosse algue : il ne te verra plus.');
+  if (p.bande >= 3 && S.arme(monde)) conseil('troupeau', 'Ton groupe impressionne : les chasseurs de ta taille n’osent plus attaquer.');
+  if (monde.joueur.cachee !== etaitCachee) { etaitCachee = monde.joueur.cachee; if (etaitCachee && monde.betes.some(b => b.esp.humeur === 'chasseur' && Math.hypot(b.x - monde.joueur.x, b.y - monde.joueur.y) < 11 * monde.U)) texte(monde.joueur.x, monde.joueur.y - monde.U * 1.3, 'Chut…'); }
+  if (p.temps > 30 && p.bande) conseil('bande', `Ta bande grandit à chaque ponte.${S.arme(monde) ? ' Elle attaque avec toi.' : ' Sans épine, elle ne peut pas se battre.'}`);
   const chant = S.peutChanter(monde);
   if (chant) conseil('evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.');
   $('b-chant').hidden = !chant;
 }
 
 // ───────────── Affichage du monde ─────────────
-let hudVu = '';
+let hudVu = '', rayonBruit = 0, etaitCachee = false;
 function hud() {
   const j = monde.joueur, p = partie, k = p.pret ? 1 : p.croissance / S.SEUILS[p.niveau - 1];
   const cle = [Math.ceil(j.pv), j.pvMax, p.adn, p.niveau, k, p.bande, p.corps.c1, monde.st.electrique].join();
@@ -281,6 +290,8 @@ function dessinerMonde() {
     c.fillStyle = g; c.fillRect(cam.x - L / z, y - 30 * U, L / z * 2, 39 * U);
   }
   if (visible(partie.ponte, 2 * U)) D.dessinerOeufs(c, partie.ponte.x, partie.ponte.y, U, partie.corps.c1, t);
+  if (m.jardin && visible(m.jardin, m.jardin.r * 1.3)) D.dessinerJardin(c, m.jardin, t);
+  for (const g of m.grosses) if (visible(g, g.r * 1.2)) D.dessinerGrosse(c, g, t);
   for (const f of m.miettes) if (visible(f, f.r * 2)) (f.type === 'algue' ? D.dessinerAlgue : D.dessinerViande)(c, f, t);
   if (m.capsule) D.dessinerCoquille(c, m.capsule.x, m.capsule.y, U * 0.75, t);
   if (partie.perdue) { const q = partie.perdue; D.halo(c, q.x, q.y, U * 2.2, 0.6); D.vignette(c, q.piece.id, q.x, q.y + Math.sin(t * 2) * U * 0.1, U * 0.7, partie.corps.c1, partie.corps.c2, t); }
@@ -306,10 +317,17 @@ function dessinerMonde() {
   if (!m.mort) {
     if (j.protege && !partie.fini) { c.globalAlpha = 0.3 + 0.2 * Math.sin(t * 8); c.strokeStyle = '#fff'; c.lineWidth = U * 0.1; c.beginPath(); c.arc(j.x, j.y, j.r * 1.75, 0, 7); c.stroke(); c.globalAlpha = 1; }
     const v = Math.hypot(j.vx, j.vy);
+    // Cercle de bruit du carnivore : au-delà, les proies ne l'entendent pas
+    const proie = m.st.viande && !m.danse && m.betes.some(b => !b.allie && (b.esp.humeur === 'paisible' || b.esp.humeur === 'peureux') && b.r < j.r * 1.3 && Math.hypot(b.x - j.x, b.y - j.y) < 8 * U);
+    rayonBruit += ((proie ? j.r + S.bruit(m) * U : 0) - rayonBruit) * 0.12;
+    if (rayonBruit > j.r) { c.globalAlpha = 0.28; c.strokeStyle = '#ffd9c9'; c.lineWidth = U * 0.06; c.setLineDash([U * 0.2, U * 0.25]); c.beginPath(); c.arc(j.x, j.y, rayonBruit, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+    c.globalAlpha = j.cachee ? 0.75 : 1;
     D.dessinerBete(c, partie.corps, j.x, j.y, j.r, j.ph, {
       dir: j.dir, humeur: expression?.[0] ?? (j.chasseurs ? 'peur' : j.tCharge && m.st.viande ? 'colere' : m.danse ? 'content' : 'normal'), cligne: cligne(1), ouvre: j.bouche,
       regard: v > U ? { x: j.vx, y: j.vy } : { x: Math.cos(j.dir), y: Math.sin(j.dir) }, etire: j.tCharge ? 0.18 : 0, flash: j.tMal > 0.75 ? 1 : j.tMal > 0 ? (Math.sin(t * 40) > 0 ? 0.6 : 0) : 0,
     });
+    c.globalAlpha = 1;
+    if (j.cachee) for (const g of m.grosses) if (Math.hypot(g.x - j.x, g.y - j.y) < g.r) D.dessinerGrosse(c, g, t, 0.6);
   }
   for (const p of particules) {
     c.globalAlpha = Math.min(1, p.t * 2.5); c.fillStyle = p.coul;
@@ -325,7 +343,8 @@ function dessinerMonde() {
   // Flèches vers ce qui est hors de l'écran
   if (!m.mort) {
     if (m.partenaire) fleche(m.partenaire, '#fff6e3', (x, y) => { c.fillStyle = '#ff4f86'; coeur(x, y, 8 + Math.sin(t * 6)); });
-    if (m.capsule) fleche(m.capsule, '#ffd257', (x, y) => D.dessinerCoquille(c, x, y, 9, 0));
+    if (m.jardin && !m.jardin.conquis) fleche(m.jardin, '#a5ec9c', (x, y) => { c.fillStyle = '#2f8a4e'; c.beginPath(); c.moveTo(x - 8, y + 6); c.quadraticCurveTo(x - 9, y - 9, x + 8, y - 7); c.quadraticCurveTo(x + 8, y + 9, x - 8, y + 6); c.fill(); });
+    if (m.capsule && !(m.jardin && Math.hypot(m.capsule.x - m.jardin.x, m.capsule.y - m.jardin.y) < U)) fleche(m.capsule, '#ffd257', (x, y) => D.dessinerCoquille(c, x, y, 9, 0));
     if (partie.perdue) fleche(partie.perdue, '#ff9fc0', (x, y) => D.vignette(c, partie.perdue.piece.id, x, y, 9, partie.corps.c1, partie.corps.c2));
     if (m.surface && !partie.fini) fleche({ x: j.x, y: m.surface.y }, '#8ff0ff', (x, y) => { c.fillStyle = '#ffb02e'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); });
     if (m.st.alerte) for (const b of m.betes) if (b.cible === j || (b.esp.humeur === 'chasseur' && b.r > j.r && Math.hypot(b.x - j.x, b.y - j.y) < 18 * U)) fleche(b, '#ff5a5a', (x, y) => { c.fillStyle = '#fff'; c.font = '900 18px system-ui'; c.textAlign = 'center'; c.fillText('!', x, y + 6); });
@@ -385,7 +404,7 @@ function majEditeur() {
   const p = partie, liste = $('ed-liste'), st = S.stats(p.corps, p.social), libres = S.places(p.niveau) - p.corps.pieces.length;
   document.querySelectorAll('#onglets button').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === ed.onglet));
   $('ed-compte').innerHTML = `<i class="helice"></i> <b>${p.adn}</b> ADN<br><b>${libres}</b> place${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}`;
-  const barres = { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.33 + p.bande * 0.04 + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 2.5) / 8 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 1.3, Agilité: (st.accel - 0.6) / 1.9 };
+  const barres = { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.33 + (st.morsure || st.epines ? p.bande * 0.04 : 0) + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 2.5) / 8 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 1.3, Agilité: (st.accel - 0.6) / 1.9 };
   $('ed-stats').innerHTML = Object.entries(barres).map(([n, v]) => `<div>${n}<i style="--k:${Math.max(0.04, Math.min(1, v))}"></i></div>`).join('');
   const bouche = p.corps.pieces.some(q => S.PIECES[q.id].genre === 'Bouches');
   $('ed-fin').disabled = !bouche; $('ed-fin').textContent = bouche ? 'C’est prêt !' : 'Il faut une bouche';

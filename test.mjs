@@ -15,7 +15,7 @@ assert.equal(sale.corps.c1, '#6fd6a8');
 assert.deepEqual(sale.corps.pieces.map(p => p.id), ['ventouse', 'epine']);
 assert.equal(sale.perdue, null);
 assert.equal(sale.social, 'solo');
-assert.equal(S.valider({ ...p0, social: 'bande', bande: 99 }).bande, 3);
+assert.equal(S.valider({ ...p0, social: 'bande', bande: 99 }).bande, 2);
 assert.deepEqual(S.valider({ ...p0, social: undefined, bande: undefined, generation: undefined, ponte: undefined, nid: { x: 5, y: 5 } }), p0, 'les parties d’avant la reproduction restent lisibles');
 
 // Mort : ADN perdu, dernière pièce laissée sur place, puis récupérée, puis perdue pour de bon
@@ -38,11 +38,32 @@ assert.deepEqual(S.valider({ ...p0, social: undefined, bande: undefined, generat
   m.betes = [m.partenaire]; j.x = m.partenaire.x + m.U; j.y = m.partenaire.y; S.gerer(m);
   for (let i = 0; i < 200 && !S.gerer(m).some(e => e.t === 'ponte'); i++) S.pas(m, 1 / 60, { x: 0, y: 0 });
   assert.ok(!m.partenaire && !m.danse && d(p.ponte, j) < 3 * m.U);
-  S.naitre(m); assert.equal(p.bande, 3); assert.equal(p.generation, 2); assert.equal(m.betes.filter(b => b.membre).length, 3);
+  S.naitre(m); assert.equal(p.bande, 2, 'un petit de plus à chaque ponte'); assert.equal(p.generation, 2); assert.equal(m.betes.filter(b => b.membre).length, 2);
+  S.naitre(m); assert.equal(p.bande, 2, 'jamais plus que le maximum');
   // La relève : chaque compagnon est une vie, l'ADN n'est perdu qu'à la fin
-  for (let reste = 2; reste >= 0; reste--) { m.betes = m.betes.filter(b => b.allie); j.pv = 0; S.pas(m, 1 / 60, { x: 0, y: 0 }); assert.equal(p.bande, reste); assert.ok(!m.mort && p.adn >= 30 && j.pv === j.pvMax); }
+  for (let reste = 1; reste >= 0; reste--) { m.betes = m.betes.filter(b => b.allie); j.pv = 0; S.pas(m, 1 / 60, { x: 0, y: 0 }); assert.equal(p.bande, reste); assert.ok(!m.mort && p.adn >= 30 && j.pv === j.pvMax); }
   m.betes = []; j.pv = 0; S.pas(m, 1 / 60, { x: 0, y: 0 }); assert.ok(m.mort); assert.equal(p.adn, 0);
-  S.renaitre(m); assert.equal(p.bande, 2);
+  S.renaitre(m); assert.equal(p.bande, 1);
+}
+
+// Un herbivore sans épine ne blesse personne, sa bande non plus ; avec une épine, si
+for (const armee of [false, true]) {
+  const p = S.nouvellePartie('Test', 'algues', 'bande'), m = S.creerMonde(p, hasard(5)), j = m.joueur;
+  if (armee) { p.corps.pieces.push({ id: 'epine', a: 0.5, r: 0.5 }); S.majCorps(m); }
+  const cible = m.betes.find(b => !b.allie);
+  cible.pv = cible.pvMax = 50; j.dir = 0;
+  for (let i = 0; i < 90; i++) { m.betes = m.betes.filter(b => b.allie || b === cible); cible.fini = false; cible.x = j.x + j.r + cible.r; cible.y = j.y; S.pas(m, 1 / 60, { x: 1, y: 0, bond: true }); }
+  assert.equal(cible.pv < 50, armee, armee ? 'une épine doit blesser' : 'sans arme, pas d’attaque');
+}
+
+// Se cacher : immobile dans une grosse algue, le chasseur ne voit rien
+{
+  const p = S.nouvellePartie('Test', 'algues'), m = S.creerMonde(p, hasard(6)), j = m.joueur, U = m.U;
+  p.temps = 99; j.protege = 0;
+  const loup = m.betes.find(b => !b.allie); loup.esp = S.ESPECES.find(e => e.nom === 'Croquignol'); loup.r = 1.42 * U;
+  const g = { x: j.x, y: j.y, r: 2 * U, reste: 10, max: 10, t: 0, ph: 0, jardin: null };
+  const vu = cache => { m.grosses = cache ? [g] : []; m.betes = [loup]; m.miettes = []; Object.assign(loup, { x: j.x + 6 * U, y: j.y, cible: null, mode: 'balade', tPense: 0, repos: 0 }); j.tMache = 0; S.pas(m, 1 / 60, { x: 0, y: 0 }); return loup.cible === j; };
+  assert.equal(vu(true), false); assert.equal(vu(false), true);
 }
 
 // Un robot médiocre doit pouvoir finir la phase, dans les deux régimes
@@ -50,36 +71,42 @@ function robot(regime, social, graine) {
   const p = S.nouvellePartie('Robot', regime, social), m = S.creerMonde(p, hasard(graine)), j = m.joueur, dt = 1 / 30;
   const envies = ['epine', 'cils', 'propulseur', 'grandsyeux', 'carapace', 'electrique', 'poison', 'flagelle'];
   const paliers = [];
-  let releves = 0, e = { x: 0, y: 0 };
+  let releves = 0, conquis = 0, e = { x: 0, y: 0 };
   for (let k = 0; k < 90 * 60 * 30; k++) {
     if (k % 6 === 0) {
-      const U = m.U, vers = c => { const n = d(c, j) || 1; return { x: (c.x - j.x) / n, y: (c.y - j.y) / n }; };
-      const danger = m.betes.filter(b => b.cible === j && d(b, j) < 5 * U + b.r)[0];
+      const U = m.U, vers = (c, v = 1) => { const n = d(c, j) || 1; return { x: (c.x - j.x) / n * v, y: (c.y - j.y) / n * v }; };
+      const garde = S.arme(m) && j.pv > 3 && m.jardin && !m.jardin.conquis && d(m.jardin, j) < 45 * U && m.betes.filter(b => b.jardin === m.jardin && b.esp.humeur === 'gardien').sort((a, b) => d(a, j) - d(b, j))[0];
+      const danger = m.betes.filter(b => b.cible === j && !(garde && b.jardin) && d(b, j) < 5 * U + b.r)[0], abri = m.grosses.find(g => d(g, j) < g.r * 0.8);
       const achat = p.corps.pieces.length < S.places(p.niveau) && envies.find(id => p.debloque.includes(id) && p.adn >= S.prix(p, id) && !p.corps.pieces.some(q => q.id === id));
-      if (danger) { const v = vers(danger); e = { x: -v.x, y: -v.y, bond: danger.arme > 0 && danger.arme < 0.2, zap: true }; }
+      const charge = (c, port) => ({ ...vers(c), bond: d(c, j) < port * U + j.r + c.r });
+      if (danger && abri && !danger.arme && d(danger, j) > 2.5 * U + danger.r) e = { x: 0, y: 0 };
+      else if (danger) { const v = vers(danger); e = { x: -v.x, y: -v.y, bond: danger.arme > 0 && danger.arme < 0.2, zap: true }; }
       else if (m.surface) e = { x: 0, y: -1 };
       else if (m.partenaire) e = vers(m.partenaire);
       else if (achat && S.peutChanter(m)) e = { x: 0, y: 0, chant: true };
+      else if (garde) e = charge(garde, 2);
       else {
-        const mets = m.miettes.filter(f => (f.type === 'algue' ? m.st.plantes : m.st.viande));
-        if (m.st.viande) mets.push(...m.betes.filter(b => !b.allie && b.r < j.r * 0.78));
-        if (m.capsule && d(m.capsule, j) < 30 * U) mets.push(...[m.capsule].map(c => ({ x: c.x, y: c.y, bonus: 1 })));
-        const but = mets.sort((a, b) => d(a, j) * (a.bonus ? 0.4 : 1) - d(b, j) * (b.bonus ? 0.4 : 1))[0];
-        e = but ? vers(but) : { x: 1, y: 0 };
+        const pese = (o, k) => ({ o, s: d(o, j) * k }), mets = m.miettes.filter(f => (f.type === 'algue' ? m.st.plantes : m.st.viande)).map(f => pese(f, 1));
+        if (m.st.plantes) mets.push(...m.grosses.filter(g => !g.jardin || g.jardin.conquis).map(g => pese(g, 0.45)));
+        if (m.st.viande) mets.push(...m.betes.filter(b => !b.allie && !b.jardin && b.esp.humeur !== 'chasseur' && b.r < j.r * 0.95).map(b => pese(b, 0.7)));
+        if (m.capsule && d(m.capsule, j) < 30 * U) mets.push(pese(m.capsule, 0.4));
+        const but = mets.sort((a, b) => a.s - b.s)[0]?.o;
+        e = !but ? { x: 1, y: 0 } : but.esp ? (d(but, j) < 4.5 * U ? { ...charge(but, 2.2), ...vers(but, 0.55) } : vers(but)) : but.max && d(but, j) < but.r * 0.7 ? { x: 0, y: 0 } : vers(but);
       }
     }
     S.pas(m, dt, e);
     for (const ev of S.gerer(m)) {
       if (ev.t === 'niveau') paliers.push((p.temps / 60).toFixed(1));
       if (ev.t === 'releve') releves++;
+      if (ev.t === 'conquis') conquis++;
       if (ev.t === 'ponte') {
         for (const id of envies) if (p.corps.pieces.length < S.places(p.niveau) && p.debloque.includes(id) && p.adn >= S.prix(p, id) && !p.corps.pieces.some(q => q.id === id)) { p.adn -= S.prix(p, id); p.corps.pieces.push({ id, a: S.PIECES[id].a, r: 0.55 }); }
         S.naitre(m);
       }
     }
     if (m.mort) S.renaitre(m);
-    assert.ok(Number.isFinite(j.x + j.y + j.vx + j.dir) && m.betes.length < 60 && m.miettes.length < 400);
-    if (p.fini) return { regime, social, minutes: +(p.temps / 60).toFixed(1), paliers, morts: p.morts, releves, generations: p.generation, style: S.styleDominant(p), pieces: p.corps.pieces.length, trouvees: p.debloque.length };
+    assert.ok(Number.isFinite(j.x + j.y + j.vx + j.dir) && m.betes.length < 70 && m.miettes.length < 400);
+    if (p.fini) return { regime, social, minutes: +(p.temps / 60).toFixed(1), paliers, morts: p.morts, releves, conquis, generations: p.generation, style: S.styleDominant(p), pieces: p.corps.pieces.length, trouvees: p.debloque.length };
   }
   assert.fail(`le robot ${regime} ${social} n'a pas fini : niveau ${p.niveau}, ${p.morts} morts`);
 }

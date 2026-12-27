@@ -103,4 +103,4 @@ body:not([data-etat=jeu]) #annonce { display: none; }
 @keyframes tourner { 0%, 25% { rotate: 0deg; } 60%, 100% { rotate: 90deg; } }
 @media (orientation: portrait) and (pointer: coarse) { #tourne { display: grid; place-items: center; z-index: 9; } }
 @media (prefers-reduced-motion: reduce) { #tourne i, #hud #b-chant { animation: none; } }
-@media (max-height: 350px) { #ed-stats { font-size: 12px; line-height: 1.1; gap: 1px; } #ed-stats i { height: 6px; } #ed-compte { font-size: 14px; line-height: 1.1; } #ed-fin { min-height: 40px; padding: 4px; } }
+@media (max-height: 350px) { #annonce { font-size: 14px; padding: 6px 14px; } #ed-stats { font-size: 12px; line-height: 1.1; gap: 1px; } #ed-stats i { height: 6px; } #ed-compte { font-size: 14px; line-height: 1.1; } #ed-fin { min-height: 40px; padding: 4px; } }

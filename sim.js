@@ -21,13 +21,42 @@ export const PIECES = {
   electrique: { nom: 'Zapette',     genre: 'Défense',   cout: 60, a: 0.95, txt: 'Bouton Zap : assomme autour de toi' },
 };
 export const DE_BASE = ['ventouse', 'machoires', 'petitsyeux', 'flagelle'];
-const estBouche = id => PIECES[id].genre === 'Bouches';
-export const estOeil = id => PIECES[id].genre === 'Yeux';
+
+// Terre ferme : la bête est vue de profil. a = position autour du corps (0 devant, négatif = dessus, positif = dessous).
+export const PIECES2 = {
+  bec:           { nom: 'Bec',            genre: 'Bouches', cout: 20, a: 0.12, txt: 'Mange les baies et les fruits' },
+  crocs:         { nom: 'Crocs',          genre: 'Bouches', cout: 30, a: 0.12, txt: 'Mange la viande et mord' },
+  trompe:        { nom: 'Trompe',         genre: 'Bouches', cout: 50, a: 0.12, txt: 'Mange de tout, frappe un peu' },
+  petitsyeux:    { nom: 'Petits yeux',    genre: 'Yeux',    cout: 10, a: -0.5, txt: 'Voir normalement' },
+  grandsyeux:    { nom: 'Grands yeux',    genre: 'Yeux',    cout: 30, a: -0.5, txt: 'Voir plus loin' },
+  tiges:         { nom: 'Yeux sur tige',  genre: 'Yeux',    cout: 40, a: -0.9, txt: 'Signale les rôdeurs de loin' },
+  petitespattes: { nom: 'Petites pattes', genre: 'Pattes',  cout: 10, a: 1.57, txt: 'Marcher, tout simplement' },
+  longuespattes: { nom: 'Longues pattes', genre: 'Pattes',  cout: 40, a: 1.57, txt: 'Court plus vite' },
+  grossespattes: { nom: 'Grosses pattes', genre: 'Pattes',  cout: 40, a: 1.57, txt: '+1 cœur et coups plus forts, mais plus lent' },
+  ressorts:      { nom: 'Ressorts',       genre: 'Pattes',  cout: 40, a: 2.1,  txt: 'Bond plus long et plus fréquent' },
+  queue:         { nom: 'Queue',          genre: 'Atouts',  cout: 30, a: 3.05, txt: 'Équilibre : esquives plus faciles' },
+  plumes:        { nom: 'Plumes',         genre: 'Atouts',  cout: 20, a: -1.9, txt: 'Charme : une erreur pardonnée en imitant' },
+  oreilles:      { nom: 'Oreilles',       genre: 'Atouts',  cout: 30, a: -1.3, txt: 'Entend ce qui se cache dans les herbes' },
+  bras:          { nom: 'Bras',           genre: 'Atouts',  cout: 30, a: 0.75, txt: 'Mange plus vite, fait tomber plus de fruits' },
+  cornes:        { nom: 'Cornes',         genre: 'Combat',  cout: 30, a: -0.9, txt: 'Frappe, surtout en chargeant' },
+  carapace:      { nom: 'Carapace',       genre: 'Combat',  cout: 40, a: -1.7, txt: '+1 cœur, bloque le premier coup d’un duel' },
+  poison:        { nom: 'Pouêt-pouêt',    genre: 'Combat',  cout: 50, a: -2.6, txt: 'Tes esquives parfaites font tousser' },
+  electrique:    { nom: 'Zapette',        genre: 'Combat',  cout: 60, a: -1.3, txt: 'Assomme l’adversaire au début du duel' },
+};
+export const DE_BASE2 = ['petitsyeux', 'petitespattes'];
+// Ce que devient chaque pièce en sortant de l'eau : rien n'est perdu
+export const VERS_TERRE = { ventouse: 'bec', machoires: 'crocs', trompe: 'trompe', petitsyeux: 'petitsyeux', grandsyeux: 'grandsyeux', tiges: 'tiges', flagelle: 'queue', cils: 'plumes', propulseur: 'ressorts', epine: 'cornes', carapace: 'carapace', poison: 'poison', electrique: 'electrique' };
+export const pieces = p => (p.phase === 2 ? PIECES2 : PIECES);
+const genre = id => (PIECES[id] ?? PIECES2[id]).genre;
+export const estBouche = id => genre(id) === 'Bouches';
+export const estOeil = id => genre(id) === 'Yeux';
+export const estPatte = id => genre(id) === 'Pattes';
 
 export const NIVEAUX = ['Poussière', 'Virgule', 'Haricot', 'Patate', 'Gros morceau'];
 export const SEUILS = [35, 90, 160, 230, 300];
 export const MOTIFS = ['uni', 'pois', 'rayures', 'taches', 'masque'];
 export const places = niveau => 3 + niveau;
+export const capacite = p => (p.phase === 2 ? 8 + p.terre.niveau : places(p.niveau));
 export const rayonPalier = n => 20 * 1.42 ** (n - 1);
 
 // forme = 5 rayons (avant, avant-côté, côté, arrière-côté, arrière), en miroir gauche/droite
@@ -48,7 +77,7 @@ export const MODES = {
 const NEUTRE = { pv: 0, morsure: 1, bond: 1 };
 export const tailleBande = p => (p.social === 'bande' ? p.niveau + 1 : 0); // maximum ; on part avec un seul compagnon
 const vuDeLoin = p => (p.social === 'bande' ? 0.95 + 0.07 * p.bande : 0.65);
-export const prix = (p, id) => PIECES[id].cout * MODES[p.social].prix;
+export const prix = (p, id) => pieces(p)[id].cout * MODES[p.social].prix;
 export const PRIX_CHANT = p => 20 * MODES[p.social].prix;
 
 export function stats(corps, social) {
@@ -69,7 +98,8 @@ export function stats(corps, social) {
 }
 
 const P = (id, a = PIECES[id].a, r = 0.55) => ({ id, a, r });
-const corps = (c1, c2, motif, forme, ...pieces) => ({ c1, c2, motif, forme, pieces });
+export const P2 = (id, a = PIECES2[id].a, r = 0.55) => ({ id, a, r });
+export const corps = (c1, c2, motif, forme, ...pieces) => ({ c1, c2, motif, forme, pieces });
 
 // palier = taille ; au niveau n on croise les paliers n-1 à n+2
 export const ESPECES = [
@@ -96,7 +126,7 @@ export const ESPECES = [
 
 export function nouvellePartie(nom, regime, social = 'solo') {
   return {
-    v: 1, nom, social, bande: social === 'bande' ? 1 : 0, generation: 1,
+    v: 1, phase: 1, terre: null, nom, social, bande: social === 'bande' ? 1 : 0, generation: 1,
     corps: corps(regime === 'viande' ? '#ff8f6b' : '#6fd6a8', regime === 'viande' ? '#c43d5e' : '#2b8f8a', 'pois', [1.15, 1, 0.92, 0.95, 1.1],
       P(regime === 'viande' ? 'machoires' : 'ventouse'), P('petitsyeux'), P('flagelle')),
     adn: 0, niveau: 1, croissance: 0, debloque: [...DE_BASE],
@@ -110,16 +140,26 @@ export function valider(d) {
   if (!d || typeof d !== 'object' || d.v !== 1 || !d.corps || !Array.isArray(d.corps.pieces)) return null;
   const nb = (v, a, b, defaut = a) => (Number.isFinite(v) ? borne(v, a, b) : defaut);
   const coul = (c, defaut) => (/^#[0-9a-f]{6}$/i.test(c) ? c : defaut);
-  const piece = p => (p && typeof p.id === 'string' && Object.hasOwn(PIECES, p.id)
-    ? { id: p.id, a: nb(p.a, 0, Math.PI), r: nb(p.r, 0.2, 0.85, 0.55) } : null);
+  const terre = d.phase === 2 && d.terre && typeof d.terre === 'object' ? d.terre : null, table = terre ? PIECES2 : PIECES;
+  const piece = p => (p && typeof p.id === 'string' && Object.hasOwn(table, p.id)
+    ? { id: p.id, a: nb(p.a, terre ? -Math.PI : 0, Math.PI), r: nb(p.r, 0.2, 0.85, 0.55) } : null);
   const niveau = Math.round(nb(d.niveau, 1, 5)), social = d.social === 'bande' ? 'bande' : 'solo';
-  const pieces = d.corps.pieces.map(piece).filter(Boolean).slice(0, places(niveau));
-  if (!pieces.some(p => estBouche(p.id))) pieces.splice(0, pieces.length >= places(niveau) ? 1 : 0, P('ventouse'));
+  const niveauTerre = Math.round(nb(terre?.niveau, 1, 5)), max = capacite({ phase: terre ? 2 : 1, niveau, terre: { niveau: niveauTerre } });
+  const pieces = d.corps.pieces.map(piece).filter(Boolean).slice(0, max);
+  if (!pieces.some(p => estBouche(p.id))) pieces.splice(0, pieces.length >= max ? 1 : 0, terre ? P2('bec') : P('ventouse'));
+  if (terre && !pieces.some(p => estPatte(p.id))) pieces.splice(1, pieces.length >= max ? 1 : 0, P2('petitespattes'));
   const perdue = d.perdue && piece(d.perdue.piece);
   const point = o => ({ x: nb(o?.x, -1e7, 1e7, 0), y: nb(o?.y, -1e7, 1e7, 0) });
   const forme = Array.isArray(d.corps.forme) ? d.corps.forme : [];
   return {
-    v: 1, nom: (typeof d.nom === 'string' && d.nom.trim().slice(0, 14)) || 'Blobi',
+    v: 1, phase: terre ? 2 : 1,
+    terre: terre && {
+      niveau: niveauTerre, croissance: nb(terre.croissance, 0, 1e4), temps: nb(terre.temps, 0, 1e9), graine: Math.round(nb(terre.graine, 1, 2 ** 31 - 1)),
+      taniere: point(terre.taniere), ...point(terre), petits: Math.round(nb(terre.petits, 0, 3)),
+      amis: Math.round(nb(terre.amis, 0, 3)), vaincus: Math.round(nb(terre.vaincus, 0, 3)),
+      issue: ['allie', 'domine'].includes(terre.issue) ? terre.issue : null, heritage: Object.hasOwn(HERITAGE, String(terre.heritage)) ? terre.heritage : 'paisible',
+    },
+    nom: (typeof d.nom === 'string' && d.nom.trim().slice(0, 14)) || 'Blobi',
     social, bande: Math.round(nb(d.bande, 0, tailleBande({ social, niveau }))), generation: Math.round(nb(d.generation, 1, 1e6)),
     corps: {
       c1: coul(d.corps.c1, '#6fd6a8'), c2: coul(d.corps.c2, '#2b8f8a'),
@@ -127,13 +167,13 @@ export function valider(d) {
       forme: [0, 1, 2, 3, 4].map(i => nb(forme[i], 0.7, 1.4, 1)), pieces,
     },
     adn: Math.round(nb(d.adn, 0, 9999)), niveau, croissance: nb(d.croissance, 0, SEUILS[niveau - 1]),
-    debloque: Object.keys(PIECES).filter(id => DE_BASE.includes(id) || (Array.isArray(d.debloque) && d.debloque.includes(id))),
+    debloque: Object.keys(table).filter(id => (terre ? DE_BASE2 : DE_BASE).includes(id) || (Array.isArray(d.debloque) && d.debloque.includes(id))),
     style: { chasseur: nb(d.style?.chasseur, 0, 1e6), paisible: nb(d.style?.paisible, 0, 1e6), malin: nb(d.style?.malin, 0, 1e6) },
     tues: Object.fromEntries(ESPECES.map(e => [e.nom, nb(d.tues?.[e.nom], 0, 1e6)]).filter(([, n]) => n)),
     morts: nb(d.morts, 0, 1e6), temps: nb(d.temps, 0, 1e9),
     perdue: perdue ? { piece: perdue, ...point(d.perdue) } : null, ponte: point(d.ponte),
     pret: d.pret === true && niveau === 5, fini: d.fini === true && niveau === 5,
-    vus: Array.isArray(d.vus) ? d.vus.filter(v => typeof v === 'string').slice(0, 40) : [],
+    vus: Array.isArray(d.vus) ? d.vus.filter(v => typeof v === 'string').slice(0, 90) : [],
   };
 }
 

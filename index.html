@@ -24,9 +24,11 @@
 
 <div id="hud" data-pour="jeu">
   <div id="hautgauche"><div id="coeurs" role="img"></div><div id="adn"><i class="helice"></i><b id="adn-n">0</b></div><div id="bande" role="img" hidden></div></div>
-  <div id="croissance"><div id="jauge" role="img"></div><span id="taille"></span></div>
+  <div id="croissance"><div id="jauge" role="img"></div><span id="taille"></span><span id="region" hidden></span></div>
   <button id="b-pause" class="rond" aria-label="Pause"><i></i></button>
   <button id="b-chant" class="gros" hidden>Chanter</button>
+  <div id="contexte"></div>
+  <div id="gestes" hidden><button data-geste="0"><canvas width="88" height="88"></canvas>Chante</button><button data-geste="1"><canvas width="88" height="88"></canvas>Danse</button><button data-geste="2"><canvas width="88" height="88"></canvas>Pose</button></div>
   <div id="actions"><button id="b-zap" class="action" hidden>Zap</button><button id="b-bond" class="action">Bond</button></div>
 </div>
 
@@ -48,7 +50,7 @@
       <button class="option" data-cle="social" data-valeur="bande"><b>En bande</b><small>Un groupe qui grandit</small></button></div>
     <div class="ligne"><label for="nom">Nom</label>
       <input id="nom" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="done"><button id="b-hasard" class="doux">Autre nom</button></div>
-    <div class="rang"><button id="b-retour" class="doux">Retour</button><button id="b-plonger" class="gros">Plonger</button></div>
+    <div class="rang"><button id="b-retour" class="doux">Retour</button><button id="b-essai" class="doux">Essai : terre ferme</button><button id="b-plonger" class="gros">Plonger</button></div>
   </div>
 </section>
 
@@ -80,7 +82,7 @@
 
 <section class="ecran cote" data-pour="fin">
   <div class="carte"><h2 id="fin-titre"></h2><div id="fin-texte"></div>
-    <div class="rang"><button id="b-nager" class="doux">Nager encore</button><button id="b-exporter2" class="doux">Exporter</button><button id="b-recommencer" class="gros">Nouvelle espèce</button></div></div>
+    <div class="rang"><button id="b-exporter2" class="doux">Exporter</button><button id="b-recommencer" class="doux">Nouvelle espèce</button><button id="b-suite" class="gros"></button></div></div>
 </section>
 
 <div id="annonce" aria-live="polite"></div>

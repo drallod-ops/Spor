@@ -19,10 +19,10 @@ export function melange(a, b, k) {
   return v;
 }
 
-const rond = (c, x, y, r) => { c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); };
-const ovale = (c, x, y, a, b, rot = 0) => { c.beginPath(); c.ellipse(x, y, max(0, a), max(0, b), rot, 0, TAU); };
+export const rond = (c, x, y, r) => { c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); };
+export const ovale = (c, x, y, a, b, rot = 0) => { c.beginPath(); c.ellipse(x, y, max(0, a), max(0, b), rot, 0, TAU); };
 
-function contour(c, forme, r, t, mou) {
+export function contour(c, forme, r, t, mou) {
   const N = 30, X = [], Y = [];
   for (let i = 0; i < N; i++) {
     const a = i / N * TAU, R = r * rayonForme(forme, a) * (1 + mou * (sin(a * 3 + t * 2.3) * 0.018 + sin(a * 2 - t * 3.1) * 0.02));
@@ -35,7 +35,7 @@ function contour(c, forme, r, t, mou) {
 }
 
 // Trait cerné : une passe foncée large, une passe colorée dessus
-function cerne(c, couleur, l, bord, tracer) {
+export function cerne(c, couleur, l, bord, tracer) {
   c.lineCap = c.lineJoin = 'round';
   c.beginPath(); tracer();
   c.strokeStyle = bord; c.lineWidth = l * 1.0 + l * 0.55; c.stroke();
@@ -43,7 +43,7 @@ function cerne(c, couleur, l, bord, tracer) {
 }
 
 // Chaque pièce se dessine à partir du bord du corps, x vers l'extérieur
-const TRACE = {
+export const TRACE = {
   flagelle(c, r, t, o) {
     const N = 11, L = r * 1.35, y = i => sin(t * 7 - i * 0.62) * r * 0.24 * (i / N);
     for (const [coul, plus] of [[o.bord, r * 0.09], [o.c2, 0]]) {
@@ -123,7 +123,7 @@ const TRACE = {
   },
 };
 
-function oeil(c, x, y, R, o) {
+export function oeil(c, x, y, R, o) {
   // o.regard : direction du regard en local ; l'avant est +x
   const h = o.humeur;
   rond(c, x, y, R * 1.12); c.fillStyle = o.bord; c.fill();
@@ -154,9 +154,9 @@ function oeil(c, x, y, R, o) {
   }
 }
 
-const TAILLE_OEIL = { petitsyeux: 0.21, grandsyeux: 0.32, tiges: 0.2 };
+export const TAILLE_OEIL = { petitsyeux: 0.21, grandsyeux: 0.32, tiges: 0.2 };
 
-function motif(c, corps, r) {
+export function motif(c, corps, r) {
   c.fillStyle = corps.c2; c.strokeStyle = corps.c2;
   const f = corps.forme;
   if (corps.motif === 'pois') {
@@ -267,7 +267,7 @@ const flou = lutin(128, (c, n) => {
 });
 export const halo = (c, x, y, r, alpha) => { c.globalAlpha = alpha; c.drawImage(flou, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1; };
 
-const des = (i, j, k) => { const v = sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+export const des = (i, j, k) => { const v = sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
 
 /** Fond infini : quelques plans qui défilent à des vitesses différentes. */
 export function dessinerFond(c, L, H, camX, camY, zoom, niveau, t) {

@@ -59,11 +59,26 @@ input:not([type=file]) { font: inherit; font-size: 18px; color: inherit; width: 
 #actions { position: absolute; right: var(--d); bottom: var(--b); width: 200px; height: 130px; }
 #hud .action { --k: 1; right: 0; bottom: 0; width: 96px; height: 96px; border-radius: 50%; padding: 0; font-weight: 900; font-size: 18px; color: var(--encre); background: radial-gradient(circle, var(--corail) 62%, transparent 63%), conic-gradient(var(--creme) calc(var(--k) * 1turn), rgba(20, 20, 60, .4) 0); }
 #hud #b-zap { right: 108px; bottom: 6px; width: 76px; height: 76px; background: radial-gradient(circle, var(--soleil) 60%, transparent 61%), conic-gradient(var(--creme) calc(var(--k) * 1turn), rgba(20, 20, 60, .4) 0); }
+#region { display: block; font-size: 13px; }
+#hud #contexte { position: absolute; right: calc(var(--d) + 108px); bottom: var(--b); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
+#hud #contexte button { position: static; min-height: 48px; padding: 8px 18px; border-radius: 24px; font-weight: 800; font-size: 17px; background: var(--creme); box-shadow: 0 4px 0 rgba(20, 20, 60, .35); }
+#hud #contexte .attaquer, #hud #contexte .ordre { background: #ffb3a8; }
+#hud #contexte .imiter { background: #ffd0e4; }
+#gestes { position: absolute; left: 50%; bottom: calc(var(--b) + 4px); translate: -50% 0; display: flex; gap: 14px; }
+#hud #gestes button { position: static; width: 92px; height: 92px; padding: 4px; border-radius: 28px; font-weight: 800; font-size: 15px; line-height: 1; box-shadow: 0 5px 0 rgba(20, 20, 60, .4); }
+#hud #gestes button:active { translate: 0 4px; box-shadow: 0 1px 0 rgba(20, 20, 60, .4); }
+#gestes canvas { width: 44px; height: 44px; display: block; margin: 0 auto 3px; }
+#gestes.attend { opacity: .45; }
+body[data-phase="2"] #hud #b-zap { right: 10px; bottom: 104px; }
+body[data-duel] #hud :is(#b-pause, #b-chant, #b-zap, #croissance) { display: none; }
+body[data-duel=imite] #hud #contexte { right: var(--d); }
 #annonce { position: absolute; top: calc(var(--h) + 44px); left: 50%; transform: translate(-50%, -16px); max-width: min(440px, 62vw); padding: 8px 18px; border-radius: 18px; background: var(--creme); text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s; }
 #annonce.la { opacity: 1; transform: translate(-50%, 0); }
 #annonce.fete { background: var(--soleil); font-size: 22px; font-weight: 900; }
 #annonce, #ed-info, .carte p { text-wrap: balance; }
-body:not([data-etat=jeu]) #annonce { display: none; }
+body:not([data-etat=jeu]) #annonce, body[data-duel=imite] #annonce { display: none; }
+body[data-phase="2"] #annonce { top: calc(var(--h) + 60px); }
+body[data-phase="2"][data-duel=duel] #annonce { top: auto; bottom: var(--b); left: calc(var(--g) + min(220px, 31vw)); max-width: min(440px, 60vw); }
 
 #editeur { position: absolute; inset: 0; grid-template-columns: minmax(210px, 250px) 1fr minmax(160px, 190px); padding: var(--h) var(--d) var(--b) var(--g); gap: 10px; pointer-events: none; }
 .panneau { pointer-events: auto; background: var(--creme); border-radius: 22px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
@@ -103,4 +118,4 @@ body:not([data-etat=jeu]) #annonce { display: none; }
 @keyframes tourner { 0%, 25% { rotate: 0deg; } 60%, 100% { rotate: 90deg; } }
 @media (orientation: portrait) and (pointer: coarse) { #tourne { display: grid; place-items: center; z-index: 9; } }
 @media (prefers-reduced-motion: reduce) { #tourne i, #hud #b-chant { animation: none; } }
-@media (max-height: 350px) { #annonce { font-size: 14px; padding: 6px 14px; } #ed-stats { font-size: 12px; line-height: 1.1; gap: 1px; } #ed-stats i { height: 6px; } #ed-compte { font-size: 14px; line-height: 1.1; } #ed-fin { min-height: 40px; padding: 4px; } }
+@media (max-height: 350px) { #hud #gestes button { height: 84px; } #annonce { font-size: 14px; padding: 6px 14px; } #ed-stats { font-size: 12px; line-height: 1.1; gap: 1px; } #ed-stats i { height: 6px; } #ed-compte { font-size: 14px; line-height: 1.1; } #ed-fin { min-height: 40px; padding: 4px; } }

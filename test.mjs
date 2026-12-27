@@ -15,6 +15,7 @@ assert.equal(sale.corps.c1, '#6fd6a8');
 assert.deepEqual(sale.corps.pieces.map(p => p.id), ['ventouse', 'epine']);
 assert.equal(sale.perdue, null);
 assert.equal(sale.social, 'solo');
+assert.equal(S.valider({ ...p0, phase: undefined, terre: undefined }).phase, 1, 'les parties d’avant la terre ferme restent lisibles');
 assert.equal(S.valider({ ...p0, social: 'bande', bande: 99 }).bande, 2);
 assert.deepEqual(S.valider({ ...p0, social: undefined, bande: undefined, generation: undefined, ponte: undefined, nid: { x: 5, y: 5 } }), p0, 'les parties d’avant la reproduction restent lisibles');
 

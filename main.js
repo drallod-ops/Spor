@@ -178,7 +178,7 @@ const texte = (x, y, txt, coul = '#fff') => particules.push({ x, y, vx: 0, vy: -
 const vu = e => Math.hypot(e.x - cam.x, e.y - cam.y) * cam.z < L * 0.6;
 
 const REACTIONS = {
-  miam(e) { if (!e.allie) Son.jouer(e.n > 1 ? 'gobe' : 'miam'); eclat(e.x, e.y, e.type === 'algue' ? '#a8f08a' : '#ffb3a0', 3, 2, 0.09); if (e.n > 1) { texte(e.x, e.y, `+${e.n}`, '#ffd257'); expression = ['content', 0.6]; } },
+  miam(e) { if (!e.allie) Son.jouer(e.n > 1 ? 'gobe' : 'miam'); eclat(e.x, e.y, e.type === 'algue' ? '#a8f08a' : '#ffb3a0', 3, 2, 0.09); if (e.n > 1 || e.allie) texte(e.x, e.y, `+${e.n}`, '#ffd257'); if (e.n > 1 && !e.allie) expression = ['content', 0.6]; },
   gobe(e) { if (vu(e)) eclat(e.x, e.y, e.c, 7, 3, 0.13); },
   bond(e) { Son.jouer('bond'); eclat(e.x, e.y, '#dffaff', 9, 2.5, 0.12); },
   mal(e) {

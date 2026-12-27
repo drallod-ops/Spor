@@ -85,6 +85,21 @@ for (const armee of [false, true]) {
   assert.equal(p.croissance, 5, 'l’algue doit être entièrement mangée');
 }
 
+// Ce que la bande mange ou tue remplit la jauge
+{
+  const p = S.nouvellePartie('Test', 'viande', 'bande'), m = S.creerMonde(p, hasard(9)), j = m.joueur, U = m.U;
+  const ami = m.betes.find(b => b.membre), proie = m.betes.find(b => !b.allie);
+  const seul = betes => { m.betes = betes; m.grosses = []; m.tPeuple = 1e9; };
+  seul([ami]); Object.assign(ami, { x: j.x - 2.5 * U, y: j.y, tPense: 0 });
+  m.miettes = [{ type: 'viande', n: 2, x: ami.x - 0.5 * U, y: ami.y, vx: 0, vy: 0, r: 0.2 * U, ph: 0 }];
+  for (let i = 0; i < 120; i++) S.pas(m, 1 / 60, { x: 0, y: 0 });
+  assert.equal(p.croissance, 2, 'le repas d’un compagnon compte en entier');
+  seul([ami, proie]); m.miettes = [];
+  Object.assign(proie, { esp: S.ESPECES.find(e => e.nom === 'Gloupy'), r: U, pv: 0.1, x: ami.x + 1.6 * U, y: ami.y + 3 * U, fini: false, tMal: 0 });
+  for (let i = 0; i < 240 && !proie.fini; i++) { m.visee = proie; m.tVisee = 1; j.x = ami.x - 3 * U; j.y = ami.y; S.pas(m, 1 / 60, { x: 0, y: 0 }); }
+  assert.ok(proie.fini && p.croissance >= 5, `la victoire d’un compagnon compte (${p.croissance})`);
+}
+
 // Un robot médiocre doit pouvoir finir la phase, dans les deux régimes
 function robot(regime, social, graine) {
   const p = S.nouvellePartie('Robot', regime, social), m = S.creerMonde(p, hasard(graine)), j = m.joueur, dt = 1 / 30;

@@ -185,7 +185,7 @@ const memeCamp = (a, b) => !!(a.joueur || a.allie) && !!(b.joueur || b.allie);
 
 function creerAllie(m, quoi, corps, x, y, r) {
   const a = etre(corps, x, y, r);
-  Object.assign(a, { esp: { nom: m.partie.nom, humeur: quoi, vit: 4.6 }, st: m.st, allie: true, [quoi]: true, mode: 'suivre', cible: null, algue: null, repas: 0, frais: 0, tPense: 0, ph: m.alea() * 9 });
+  Object.assign(a, { esp: { nom: m.partie.nom, humeur: quoi, vit: 4.6 }, st: m.st, allie: true, [quoi]: true, mode: 'suivre', cible: null, algue: null, frais: 0, tPense: 0, ph: m.alea() * 9 });
   m.betes.push(a);
   return a;
 }
@@ -260,7 +260,8 @@ function vivreAllie(m, b, dt) {
     vers(b.algue, 0.8);
     if (dist(b, b.algue) < b.r + b.algue.r) {
       b.algue.fini = true; b.bouche = 1;
-      if (++b.repas % 2 === 0) { evt(m, 'miam', { x: b.x, y: b.y, type: b.algue.type, n: 1, allie: true }); gagner(m, 1); } // la moitié est partagée
+      evt(m, 'miam', { x: b.x, y: b.y, type: b.algue.type, n: b.algue.n, allie: true });
+      gagner(m, b.algue.n); // ce que mange la bande compte autant que ce que tu manges
       b.algue = null;
     }
     return;
@@ -664,8 +665,7 @@ const tombe = b => { b.fini = true; if (b.esp.humeur === 'gardien') b.jardin.gar
 function avaler(m, a, b) {
   tombe(b);
   evt(m, 'gobe', { x: b.x, y: b.y, c: b.corps.c1, joueur: !!a.joueur });
-  if (a.membre) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 3 }); gagner(m, 3); }
-  else if (a.joueur) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 4 }); gagner(m, 4); }
+  if (a.membre || a.joueur) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 4 }); gagner(m, 4); }
   else { a.repos = 7; a.cible = null; a.mode = 'balade'; miette(m, 'viande', b.x, b.y, 2 * m.U); }
 }
 
@@ -689,6 +689,7 @@ function blesser(m, v, n, src) {
     const nb = borne(Math.round(3 + v.r / m.U * 2), 3, 8);
     for (let i = 0; i < nb; i++) miette(m, 'viande', v.x, v.y, 3 * m.U, 2);
     if (src.joueur || src.allie) victoire(m, v);
+    if (src.membre && m.st.viande) { evt(m, 'miam', { x: v.x, y: v.y, type: 'gobe', n: 3, allie: true }); gagner(m, 3); }
   } else if (HOSTILES.includes(v.esp.humeur)) {
     if (v.pv < v.pvMax * 0.35 && v.esp.humeur !== 'gardien') { v.fuite = 3; v.menace = src; v.tPense = 0; }
     else { v.repos = 0; v.cible = src; v.mode = 'chasse'; v.chasse = 0; }

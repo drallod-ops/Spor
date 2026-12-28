@@ -112,8 +112,8 @@ body[data-duel] #hud :is(#b-pause, #b-chant, #b-clan, #croissance, #actions) { d
 body[data-duel] #contexte { right: var(--d); }
 
 /* Choix difficiles */
-#choix { position: absolute; left: 50%; bottom: calc(var(--b) + 8px); translate: -50% 0; width: max-content; max-width: 80vw; text-align: center; }
-#choix h2 { color: #fff; font-size: 24px; margin-bottom: 12px; -webkit-text-stroke: 6px var(--encre); paint-order: stroke fill; }
+#choix { position: absolute; inset: 0; padding: calc(var(--h) + 8px) 0 calc(var(--b) + 8px); display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+#choix h2 { color: #fff; font-size: 28px; -webkit-text-stroke: 6px var(--encre); paint-order: stroke fill; }
 #choix button { width: 218px; min-height: 74px; padding: 8px 12px; display: grid; gap: 2px; align-content: center; line-height: 1.1; }
 #choix button b { font-size: 20px; font-weight: 900; }
 #choix button small { font-size: 13px; font-weight: 700; opacity: .85; }

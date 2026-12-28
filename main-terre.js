@@ -143,7 +143,7 @@ export function ecranTerre(o) {
   function vivant(m, b, dt) {
     const q = tenue(b), M = S.squelette(q.p); if (!M) return null;
     const e = posture(m, b); q.x = b.x + e.dx; q.y = b.y + (b === m.joueur && m.prise ? 0.05 : 0); q.r = b.r; q.aura = e.aura; q.force = (b.tMal ?? 0) > 0.18 ? 0.75 : 0; q.eclair = '#ffffff'; q.alpha = 1;
-    if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
+    if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.choix && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
     else if (b.role === 'chasseur' && !b.cible && !b.emo && m.terrain.sol(b.x, b.y) === 'haute' && m.duel?.b !== b) q.alpha = m.st.oreilles ? 0.85 : 0.3; // tapi dans l'herbe : il faut de bonnes oreilles
     q.voile = (q.voile ?? 0) + (+!!(m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.3) - (q.voile ?? 0)) * min(1, dt * 9); q.alpha *= 1 - q.voile; // en face-à-face, personne ne passe devant
     animer(q.a, M, e, dt); return q;
@@ -153,11 +153,12 @@ export function ecranTerre(o) {
 
   const PICTO_CLAN = { ami: 'coeur', plie: 'griffe' };
   function composer(m, dt) {
-    const j = m.joueur, p = m.partie, T0 = p.terre.taniere, betes = [], objets = [], icones = [], visible = (q, r = 3) => abs(q.x - cam.x) < (L / 2 / cam.s + r) * max(1, (cam.d + cam.y - q.y) / cam.d) && q.y > cam.y - 44 && q.y < cam.y + cam.d;
+    const j = m.joueur, p = m.partie, T0 = p.terre.taniere, betes = [], objets = [], icones = []; let curieux = 0; const visible = (q, r = 3) => abs(q.x - cam.x) < (L / 2 / cam.s + r) * max(1, (cam.d + cam.y - q.y) / cam.d) && q.y > cam.y - 44 && q.y < cam.y + cam.d;
     for (const b of m.betes) {
       if (b.fini || !visible(b, 4)) continue; const q = vivant(m, b, dt); if (!q) continue; betes.push(q); const haut = (S.squelette(q.p).haut * b.r + q.a.saut * b.r) + 0.42;
       if (m.duel?.b === b) { const s = m.duel.signe; if (s?.type === 'appel') icones.push({ bulle: [s.geste === 'tap' ? 'note' : { g: 'fleche', a: s.geste === 'bas' ? PI : 0 }], x: q.x + 0.35, y: b.y, z: haut * 0.96, k: 0.62 }); if (s?.type === 'offre') icones.push({ bulle: [s.objet.id ? 'coquille' : s.objet.g], x: q.x + 0.35, y: b.y, z: haut * 0.96, k: 0.62 }); continue; }
       const l = m.duel ? null : b.emo?.bulle ?? (b.nouvelle?.mauvais ? ['exclam', 'oeil'] : b.veut && b.donne ? [b.veut, { g: 'fleche', a: PI / 2 }, b.donne] : b.veut ? [b.veut] : b === m.chef && T.chefPret(m) ? ['couronne2'] : b.mode === 'pleure' ? ['larme'] : null);
+      if (l?.[0] === 'question' && ++curieux > 2) continue; // deux curieux à la fois suffisent
       if (l) icones.push({ bulle: l, x: b.x, y: b.y, z: haut, k: 0.5, fond: b.nouvelle?.mauvais ? '#ffb0a0' : undefined });
       else if (!m.duel && b.cible === j) icones.push({ g: 'exclam', x: b.x, y: b.y, z: haut + 0.2 + 0.06 * sin(o.t * 12), k: 0.5, teinte: '#ff8f7a' });
       else if (b.partenaire) icones.push({ g: 'coeur', x: b.x, y: b.y, z: haut + 0.25 + 0.08 * sin(o.t * 5), k: 0.55 });
@@ -186,9 +187,12 @@ export function ecranTerre(o) {
   /** Petit mot qui s'envole. ou = { x, y, z } dans le monde, ou { X, Y } à l'écran. */
   function mot(txt, ou, coul = '#fff', px = 20, g = null, t = 1) { mots.push({ txt, coul, px, g, t: 0, vie: t, ...ou }); if (mots.length > 14) mots.shift(); }
   function envoler(dt) {
-    for (let i = mots.length - 1; i >= 0; i--) {
-      const q = mots[i]; q.t += dt; if (q.t > q.vie) { mots.splice(i, 1); continue; } let X = q.X, Y = q.Y; if (X === undefined) { const v = S.vue(q.x, q.y, q.z ?? 1.6); if (v[3] < 2) continue; [X, Y] = v; }
-      const k = min(1, q.t * 7), e = k < 1 ? 1.35 - 0.35 * k : 1, a = min(1, (q.vie - q.t) * 4), y = Y - 34 * (1 - (1 - q.t / q.vie) ** 2), px = q.px * e; X = borne(X, 70, L - 70); ecrire(q.txt, X, max(26, y), px, q.coul, { alpha: a }); if (q.g) { c.globalAlpha = a; c.font = `900 ${px}px ${POLICE}`; picto(q.g, X + c.measureText(q.txt).width / 2 + px * 0.72, max(26, y) - px * 0.34, px * 0.95); c.globalAlpha = 1; }
+    const pris = [], carte = o.monde.duel ? L - o.marges.x - 232 : L; // on n'écrit ni sur un autre mot, ni sous la carte du face-à-face
+    for (let i = 0; i < mots.length; i++) {
+      const q = mots[i]; q.t += dt; if (q.t > q.vie) { mots.splice(i--, 1); continue; } let X = q.X, Y = q.Y; if (X === undefined) { const v = S.vue(q.x, q.y, q.z ?? 1.6); if (v[3] < 2) continue; [X, Y] = v; }
+      const k = min(1, q.t * 7), e = k < 1 ? 1.35 - 0.35 * k : 1, a = min(1, (q.vie - q.t) * 4), px = q.px * e; c.font = `900 ${q.px}px ${POLICE}`; const w = c.measureText(q.txt).width / 2 + (q.g ? q.px : 0) + 6;
+      let y = max(q.px + 6, Y - 34 * (1 - (1 - q.t / q.vie) ** 2)); for (const [x2, y2, w2, h2] of pris) if (abs(X - x2) < w + w2 && y > y2 - h2 && y - q.px < y2) y = y2 + q.px * 1.05; pris.push([X, y, w, q.px]);
+      X = borne(X, w, (y < 116 ? carte : L) - w); ecrire(q.txt, X, y, px, q.coul, { alpha: a }); if (q.g) { c.globalAlpha = a; picto(q.g, X + w - q.px * 0.5, y - px * 0.34, px * 0.95); c.globalAlpha = 1; }
     }
   }
   /** Flèche au bord de l'écran vers ce qui est hors champ, ou repère sautillant s'il est visible. */
@@ -198,10 +202,12 @@ export function ecranTerre(o) {
     const a = Math.atan2((q.y - j.y) * 0.62, q.x - j.x), rx = L / 2 - o.marges.x - 34, haut = 66, by = H - 40, cy = (haut + by) / 2, k = min(rx / abs(cos(a) || 1e-6), (by - haut) / 2 / abs(sin(a) || 1e-6)); let x = L / 2 + cos(a) * k, y = cy + sin(a) * k;
     const bouton = $('b-chant').hidden ? 150 : 210; if (y > H - bouton && x > L - 270) { y = H - bouton - 10; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
     if (x < L * 0.4 && y > H - 90) y = H - 90;
+    for (const [X2, Y2] of reperes) if (abs(X2 - x) < 40 && abs(Y2 - y) < 40) y = Y2 - 42; reperes.push([x, y]); // jamais deux flèches l'une sur l'autre
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.arc(0, 0, 18, 0.55, PI * 2 - 0.55); c.lineTo(28, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
     if (typeof icone === 'string') picto(icone, x, y + (PIEDS_AU_SOL.has(icone) ? 9 : 0), 22); else icone(x, y);
     if (fort) ecrire(`${round(dist(q, j))} m`, x, y + 34, 12);
   }
+  let reperes = [];
   const PIEDS_AU_SOL = new Set(['pomme', 'poire', 'prune', 'orange', 'baies', 'viande', 'gibier', 'coquille', 'fleurCadeau', 'poisson', 'noix', 'perle', 'champignon', 'taniere']);
 
   function surcouche(m, dt) {
@@ -230,6 +236,7 @@ export function ecranTerre(o) {
   const nomCourt = b => (b.nom && b.role !== 'chef' ? b.nom + (b.car ? ` le ${b.car}` : '') : b.n.nom);
 
   function fleches(m, p, j) {
+    reperes = [];
     const but = T.objectif(m), Tn = p.terre.taniere, alerte = m.betes.filter(b => b.role === 'chasseur' && (b.cible?.joueur || b.cible?.allie));
     for (const b of alerte) if (b.cible.role === 'petit') fleche(m, b, '#ff8f6b', 'larme'); else if (b.cible === j || m.st.alerte) fleche(m, b, '#ff6b5e', 'exclam');
     if (m.st.alerte) for (const b of m.betes) if (b.role === 'chasseur' && !b.cible && dist(b, j) < 26) fleche(m, b, '#ffb0a0', 'oeil');
@@ -336,10 +343,12 @@ export function ecranTerre(o) {
   // ───────────── Le temps ─────────────
 
   /** Première fois : tout s'arrête le temps de lire, jusqu'à ce que le doigt réponde. attendu = seuls gestes acceptés ; muet = n'importe quel toucher suffit, et il ne compte pas. */
-  function geler(txt, apres = 0.5, attendu = null, muet = false) { gel = { t: o.t, apres, attendu, muet, z: null, touche: false }; o.annoncer(txt, { urgent: true, tenir: true }); }
+  const sujet = () => o.monde.duel?.signe ?? o.monde.prise?.dir;
+  function geler(txt, apres = 0.5, attendu = null, muet = false) { gel = { t: o.t, apres, attendu, muet, z: null, touche: false, de: sujet() }; o.annoncer(txt, { urgent: true, tenir: true }); }
   function degeler() { if (!gel) return; if (gel.muet) { lacherTout(); voulu.tap = false; } gel = null; o.taire(); }
   /** Le temps des règles : figé pendant une explication, ralenti sur les beaux coups. */
   function rythme(dt) {
+    if (gel && sujet() !== gel.de) degeler(); // déjà répondu : l'explication n'a plus d'objet
     const q = gel ? o.t - gel.t - gel.apres : -1;
     if (q >= 0) { const z = zoneDe(geste()); if (z === 'neutre') gel.z = z; gel.z ??= z; if (q < 0.35) voulu.tap = false; const bon = g => !gel.attendu || gel.attendu.includes(g); if (voulu.fuir || (q > 0.35 && (gel.muet ? gel.touche : (voulu.tap && bon('tap')) || (z !== 'neutre' && z !== gel.z && bon(z))))) degeler(); else { voulu.tap = false; return 0; } }
     if (ralenti > 0) { ralenti -= dt; return dt * 0.18; } return dt;

@@ -29,7 +29,7 @@ export function reveiller() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
 export const endormir = () => { if (ctx?.state === 'running') ctx.suspend().catch(() => {}); };
-export function regler() { if (ctx) { bruits.gain.value = reglages.bruits ? 0.5 : 0; zik.gain.value = reglages.musique ? 0.16 : 0; } }
+export function regler() { if (ctx) { bruits.gain.value = reglages.bruits ? 0.7 : 0; zik.gain.value = reglages.musique ? 0.2 : 0; } }
 
 function note(sortie, f1, f2, duree, vol, type = 'sine', quand = ctx.currentTime) {
   const o = ctx.createOscillator(), g = ctx.createGain();
@@ -120,7 +120,7 @@ export function voix(espece, air = 'question') {
   tons.forEach((ton, i) => {
     const f = base * 2 ** ((ton + random() - 0.5) / 12), t = t0 + i * d, o = ctx.createOscillator(), g = ctx.createGain(), [a, b] = VOYELLES[random() * 5 | 0], k = 1.25 / r ** 0.3;
     o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.94, t); o.frequency.linearRampToValueAtTime(f * 1.04, t + d * 0.4); o.frequency.linearRampToValueAtTime(f * (i === tons.length - 1 && ton > 5 ? 1.12 : 0.96), t + d * 0.95);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.42 * fort, t + 0.018); g.gain.linearRampToValueAtTime(0.0001, t + d * 0.96);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.62 * fort, t + 0.018); g.gain.linearRampToValueAtTime(0.0001, t + d * 0.96);
     for (const [F, q, v] of [[a, 5, 1], [b, 8, 0.7]]) { const p = ctx.createBiquadFilter(), w = ctx.createGain(); p.type = 'bandpass'; p.frequency.value = F * k; p.Q.value = q; w.gain.value = v; o.connect(p).connect(w).connect(g); }
     g.connect(bruits); o.start(t); o.stop(t + d);
   });

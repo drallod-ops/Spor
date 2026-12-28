@@ -10,16 +10,16 @@ const DECOR = 0, LOIN = 1, OBJETS = 2, BETES = 3; // pages de textures
 const LUEURS = { champi1: ['#5ff0dc', 3.4, 1.7], champi2: ['#e08cff', 2.6, 1.0], champi3: ['#ffd98a', 1.7, 0.5], arbre1: ['#7df0d8', 1.5, 2.3], maison1: ['#ffd98a', 3.2, 1.3], maison2: ['#ffe9a0', 2.4, 0.9], totem: ['#ffe9a0', 3.4, 2.2], racine: ['#ff9a4a', 3.6, 0.7] };
 
 export function creerScene(toile) {
-  let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], ambiants = [], LE = 1, HE = 1, t = 0, repeindre = null;
+  let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], corpsDe = {}, ambiants = [], planche = null, LE = 1, HE = 1, t = 0, repeindre = null;
   P = creerPinceau(toile, () => repeindre?.());
   if (!P) return null;
   const portraits = {}, O = [], particules = [], cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 };
-  const fixe = () => { P.envoyer(14, peindreGrain(), { repete: true, brut: true }); const o = peindreObjets(); P.envoyer(OBJETS, o.toile); G = o.g; o.toile.width = 0; };
+  const fixe = () => { P.envoyer(14, peindreGrain(), { repete: true, brut: true }); const o = peindreObjets(); P.envoyer(OBJETS, o.toile); G = o.g; planche = o.toile; };
   fixe();
 
   /** Peint une région et ses habitants. betes = { clé: corps }. */
   function preparer(id, ter, betes) {
-    region = id; terrain = ter; amb = { ...AMBIANCES[id], monde: [ter.L, ter.H] };
+    corpsDe = betes; region = id; terrain = ter; amb = { ...AMBIANCES[id], monde: [ter.L, ter.H] };
     repeindre = () => { fixe(); preparer(id, ter, betes); };
     const d = peindreDecor(id); P.envoyer(DECOR, d.toile); D = d.g; d.toile.width = 0;
     const l = peindreLointains(id); P.envoyer(LOIN, l.toile); bandes = l.bandes; l.toile.width = 0;
@@ -28,7 +28,7 @@ export function creerScene(toile) {
     semer(); ambiants = [];
   }
   /** (Re)peint une bête, par exemple après un passage dans l'éditeur. */
-  function habiller(cle, corps, i = pages[cle].i) { const fin = cle === 'joueur' || corps.fin ? 205 : 150, m = peindre(corps, fin, 1024); P.envoyer(BETES + i, m.toile); m.toile.width = 0; m.toile = null; pages[cle] = { i, m }; }
+  function habiller(cle, corps, i = pages[cle].i) { corpsDe[cle] = corps; const fin = corps.fin ? 205 : 150, m = peindre(corps, fin, 1024); P.envoyer(BETES + i, m.toile); m.toile.width = 0; m.toile = null; pages[cle] = { i, m }; }
 
   // Touffes d'herbe et petites fleurs, rangées par ligne de profondeur
   function semer() {
@@ -160,13 +160,20 @@ export function creerScene(toile) {
   return {
     P, cam, particule, preparer, habiller, rendre, vue, taille(l, h, r) { LE = l; HE = h; P.ratio = r; P.taille(l, h, r); }, secouer: e => { e.choc = 1; }, get arbres() { return arbres; }, get region() { return region; },
     squelette: cle => pages[cle]?.m, reposer: cle => reposer(pages[cle].m),
-    /** Portrait d'une bête sur une toile ordinaire, pour les menus. Peint une seule fois, à faire avant preparer(). */
-    portrait(cle, corps, id, humeur = 'content') {
-      if (portraits[cle]) return portraits[cle];
-      const T = 240, m = peindre(corps, 130, 1024), a = acteur(1), A = { ...AMBIANCES[id], monde: [130, 80], nuit: null, vignette: 0 }, avant = [LE, HE, P.ratio ?? 1], [hx, hy, hr] = m.dos[5], s = T / Math.max(2.3, hr * 4.1);
-      P.envoyer(BETES, m.toile); m.toile.width = 0; for (let i = 0; i < 40; i++) animer(a, m, { vx: 0, vy: 0, sens: 1, humeur, regard: { x: 1, y: 0.1 }, r: 1 }, 1 / 30); a.tCligne = 1;
-      P.taille(T, T, 1); P.debut(); P.passe('monde'); dessiner(P, BETES, m, a, { x: T * 0.47 - hx * s, y: T * 0.56 + (m.sol - hy) * s, s, r: 1, pente: 0.3 }); P.fin({ x: 60, y: 40, s: 40, hz: T * 0.62, h: 4, d: 14 }, A, 3);
-      const t = Object.assign(document.createElement('canvas'), { width: T, height: T }); t.getContext('2d').drawImage(toile, 0, 0); P.taille(...avant); return portraits[cle] = t;
+    /** Pictogramme ou objet, sur une toile ordinaire : k = points par unité (un objet fait environ une unité). */
+    picto(c, nom, x, y, k, a = 0) { const g = G[nom], W = planche.width, h = planche.height; if (!g) return; c.save(); c.translate(x, y); if (a) c.rotate(a); c.drawImage(planche, g.u0 * W, g.v0 * h, (g.u1 - g.u0) * W, (g.v1 - g.v0) * h, g.x0 * k, g.y0 * k, g.l * k, g.h * k); c.restore(); },
+    decor: t => D[t],
+    /** Portraits d'une bête, un par humeur, sur des toiles ordinaires, pour les menus. À faire avant preparer(). */
+    portraits(cle, corps, id, humeurs) {
+      const l = portraits[cle] ??= {}, manque = humeurs.filter(h => !l[h]); if (!manque.length) return l;
+      const T = 200, m = peindre(corps, 130, 1024), A = { ...AMBIANCES[id], monde: [130, 80], nuit: null, vignette: 0 }, avant = [LE, HE, P.ratio ?? 1], [hx, hy, hr] = m.dos[5], s = T / max(2.3, hr * 4.1);
+      P.envoyer(BETES, m.toile); m.toile.width = 0; P.taille(T, T, 1);
+      for (const humeur of manque) {
+        const a = acteur(1); for (let i = 0; i < 40; i++) animer(a, m, { vx: 0, vy: 0, sens: 1, humeur, regard: { x: 1, y: 0.1 }, r: 1 }, 1 / 30); a.tCligne = 1;
+        P.debut(); P.passe('monde'); dessiner(P, BETES, m, a, { x: T * 0.47 - hx * s, y: T * 0.56 + (m.sol - hy) * s, s, r: 1, pente: 0.3 }); P.fin({ x: 60, y: 40, s: 40, hz: T * 0.62, h: 4, d: 14 }, A, 3);
+        const t = Object.assign(document.createElement('canvas'), { width: T, height: T }); t.getContext('2d').drawImage(toile, 0, 0); l[humeur] = t;
+      }
+      P.taille(...avant); return l;
     },
   };
 }

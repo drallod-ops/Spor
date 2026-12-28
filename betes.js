@@ -255,6 +255,44 @@ export function peindre(corps, ppu = 150, taille = 1024) {
   return { toile: A, g, corps, ...squelette(corps, dos, g.corps) };
 }
 
+/** Petite image d'une pièce, pour les cartes de l'éditeur et les trouvailles : une toile carrée de n points de côté. */
+export function imagePiece(corps, p, n) {
+  const A = toile(n, n), c = A.getContext('2d'), t = n * 0.84;
+  const encre = encreDe(corps), o = { ...corps, encre, iris: undefined }, fin = melange(corps.c1, corps.c2, 0.55), L = LONGUEUR_PATTE[p.id], l = [], met = (m, x = 0, y = 0, a = 0, kx = 1, ky = kx) => l.push({ m, x, y, a, kx, ky });
+  if (L) { const [h, b] = GROS[p.id], k = p.id === 'grossespattes' ? 1.2 : 1; met(p.id === 'ressorts' ? DIVERS.ressort() : membre(corps.c1, fin, encre, h, b), 0, 0, 0, 1, L); met(PIEDS[p.id === 'grossespattes' ? 'griffe' : 'patte'](fin, encre), 0, L - 0.04, 0, k); }
+  if (p.id === 'queue') met(QUEUES[p.s ?? 'renard'](o), 0, 0, -2.5);
+  if (p.id === 'oreilles') { met(OREILLES[p.s ?? 'pointues'](o), 0.26, 0, 0.3); met(OREILLES[p.s ?? 'pointues'](o), -0.2, 0, -0.2); }
+  if (p.id === 'cornes') { met(CORNES[p.s ?? 'courbes'](), 0.3, 0, 0.2); met(CORNES[p.s ?? 'courbes'](), -0.2, 0, -0.1); }
+  if (p.id === 'plumes') for (const a of [-0.5, 0.5, 0]) met(DIVERS.plume({ c1: corps.c1, c2: corps.c2, encre }), a * 0.2, 0, a);
+  if (p.id === 'bras') { met(membre(corps.c1, corps.c2, encre, 0.13, 0.09), 0, 0, -0.7, 1, 0.55); met(DIVERS.main(o), 0.37, 0.42, 0.5); }
+  if (p.id === 'trompe') met(DIVERS.trompe(o), 0, 0, -0.8);
+  if (p.id === 'poison') met(DIVERS.pouet(), 0, 0, -0.5);
+  if (p.id === 'electrique') { met(DIVERS.tige(o), 0, 0, PI + 0.3, 0.8); met(DIVERS.ampoule(o), 0.24, -0.76, 0, 1.3); }
+  if (p.id === 'bec') { met(DIVERS.becBas({}), 0, 0.03, 0.3); met(DIVERS.becHaut({}), 0, 0, -0.12); }
+  c.translate(n / 2, n / 2); c.lineJoin = c.lineCap = 'round';
+  if (l.length) {
+    let X0 = 9, Y0 = 9, X1 = -9, Y1 = -9;
+    for (const q of l) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const a = (u * q.m.l - q.m.px) * q.kx, b = (v * q.m.h - q.m.py) * q.ky, X = q.x + a * cos(q.a) - b * sin(q.a), Y = q.y + a * sin(q.a) + b * cos(q.a); X0 = min(X0, X); X1 = max(X1, X); Y0 = min(Y0, Y); Y1 = max(Y1, Y); }
+    const k = t / max(X1 - X0, Y1 - Y0); c.scale(k, k); c.translate(-(X0 + X1) / 2, -(Y0 + Y1) / 2);
+    for (const q of l) { c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.scale(q.kx, q.ky); q.m.f(c); c.restore(); }
+  } else if (p.id === 'carapace') { c.scale(t * 0.56, t * 0.56); SUR_CORPS.carapace(c, { p: { u: 1.8 }, lieu: u => [(u - 1.73) * 0.62, abs(u - 1.73) * 0.24 + 0.12, (u - 1.73) * 0.5] }); }
+  else if (p.id === 'crocs') {
+    c.scale(t * 0.5, t * 0.5); volume(c, chemin(q => { q.moveTo(-0.9, -0.6); q.bezierCurveTo(0.2, -1, 1, -0.5, 0.92, 0.05); q.bezierCurveTo(0.9, 0.7, 0.1, 0.85, -0.9, 0.72); q.closePath(); }), { c1: corps.c1, encre });
+    c.fillStyle = '#7a1f33'; c.strokeStyle = encre; c.lineWidth = 0.08; const g = chemin(q => { q.moveTo(-0.62, 0.02); q.quadraticCurveTo(0.15, 0.2, 0.78, -0.02); q.quadraticCurveTo(0.5, 0.66, -0.1, 0.58); q.quadraticCurveTo(-0.5, 0.5, -0.62, 0.02); }); c.fill(g); c.stroke(g);
+    c.fillStyle = '#fffdf2'; c.lineWidth = 0.05; for (const [a, b, h] of [[-0.42, 0.08, 0.26], [-0.12, 0.13, 0.2], [0.18, 0.12, 0.2], [0.5, 0.07, 0.3]]) { const d = chemin(q => { q.moveTo(a - 0.12, b); q.lineTo(a + 0.12, b - 0.01); q.lineTo(a + 0.01, b + h); q.closePath(); }); c.fill(d); c.stroke(d); }
+    c.fillStyle = encre; ovale(c, 0.74, -0.36, 0.13, 0.09); c.fill();
+  } else { // les yeux
+    const R = { petitsyeux: 0.17, grandsyeux: 0.27, tiges: 0.19 }[p.id] * t, bas = p.id === 'tiges' ? -t * 0.2 : 0;
+    for (const s of [-1, 1]) {
+      const X = s * R * 1.02, w = R * 0.16; if (bas) { c.lineWidth = R * 0.75; c.strokeStyle = encre; c.beginPath(); c.moveTo(X, bas); c.lineTo(X * 0.8, t * 0.44); c.stroke(); c.lineWidth = R * 0.45; c.strokeStyle = corps.c1; c.stroke(); }
+      c.lineWidth = w; c.strokeStyle = encre; c.fillStyle = '#fff'; c.beginPath(); c.arc(X, bas, R, 0, TAU); c.fill(); c.stroke();
+      const g = c.createLinearGradient(0, bas - R * 0.6, 0, bas + R * 0.7); g.addColorStop(0, '#4a2470'); g.addColorStop(1, '#b06ae0'); c.fillStyle = g; c.beginPath(); c.arc(X + R * 0.14, bas + R * 0.04, R * 0.66, 0, TAU); c.fill();
+      c.fillStyle = '#150a26'; c.beginPath(); c.arc(X + R * 0.16, bas + R * 0.04, R * 0.38, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(X - R * 0.08, bas - R * 0.24, R * 0.2, 0, TAU); c.fill();
+    }
+  }
+  return A;
+}
+
 // ───────────── Squelette ─────────────
 const NX = 14, NY = 12, OSX = 4; // croupe, tronc, cou, tête
 const poids = u => { const t = lisse(4.15, 4.95, u), n = lisse(3.0, 4.1, u) * (1 - t), q = 1 - lisse(0.1, 1.3, u); return [q * 0.8, 1 - t - n - q * 0.8, n, t]; };

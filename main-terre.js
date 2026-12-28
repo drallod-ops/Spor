@@ -1,278 +1,349 @@
-// Terre ferme : affichage, boutons et réactions. « o » apporte les outils communs de main.js.
-import * as S from './sim.js';
+// Terre ferme à l'écran : la caméra, les bêtes qui prennent vie, les doigts et les compteurs. « o » apporte les outils communs de main.js.
 import * as T from './terre.js';
-import * as D from './dessin-terre.js';
 import * as Son from './son.js';
-import { ENCRE } from './dessin.js';
+import { CORPS, corpsJoueur } from './especes.js';
+import { L as LT, H as HT, NATURE, ORDRE, REGIONS } from './regions.js';
+import { HUMEUR_CLAN, SEUIL_AMI, SEUIL_CRAINTE, attitude } from './social.js';
+import { acteur, animer, imagePiece } from './betes.js';
+import { creerScene } from './scene.js';
+import { des, ENCRE } from './dessin.js';
+import { surFace } from './face.js';
+import { reactions } from './reactions.js';
+import { panneaux } from './panneaux.js';
 
-const { K } = D, { sin, cos, max, min, abs } = Math;
-const POLICE = 'ui-rounded, system-ui';
+const { sin, cos, max, min, abs, hypot, PI, round, random } = Math;
+const borne = (v, a, b) => max(a, min(b, v)), dist = (a, b) => hypot(a.x - b.x, a.y - b.y);
+const POLICE = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+const VIDE = { cri: false, action: null, choix: null, tap: false, fuir: false, vise: null, ordre: null };
+export const VISAGE = { allie: 'content', ami: 'content', cordial: 'content', neutre: 'normal', mefiant: 'mefiant', hostile: 'colere', terrifie: 'peur', soumis: 'peur', disparu: 'normal' };
 
 export function ecranTerre(o) {
-  const { $, c } = o, tactile = matchMedia('(pointer: coarse)').matches;
-  let hudVu = '', boutonsVus = '', regionVue = '', rayonBruit = 0, resultat = null;
-  const voulu = { action: null, geste: null, tap: false, fuir: false };
-  const ecran = (e, h = 1) => [e.x, e.y * K - h]; // position dans le repère dessiné
-  const visible = e => o.vu({ x: e.x, y: e.y * K });
+  const { $, c } = o;
+  let S = null, L = 1, H = 1, bas = 21, peint = '', finesse = 0, lenteur = 0, images = 0, secousse = 0, ralenti = 0, gel = null, tSaut = 0, tChante = 0, tFente = 0, tNuit = 0, hudVu = {}, bruitVu = 0;
+  const cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 }, voulu = { ...VIDE }, mots = [], secoues = [];
+  let acteurs = new WeakMap();
+  const tactile = matchMedia('(pointer: coarse)').matches, calme = matchMedia('(prefers-reduced-motion: reduce)');
+  const cle = b => (b.joueur || b.espece === 'joueur' ? 'joueur' : b.espece);
 
-  // ───────────── Commandes ─────────────
-  document.querySelectorAll('#gestes button').forEach(b => {
-    const g = +b.dataset.geste, k = b.querySelector('canvas').getContext('2d');
-    b.style.background = D.COUL_GESTES[g]; D.symbole(k, g, 44, 44, 40);
-    b.addEventListener('pointerdown', () => { Son.reveiller(); voulu.geste = g; });
-    b.onclick = e => { if (!e.detail) voulu.geste = g; }; // clavier et lecteurs d'écran
-  });
-  function touche(code) {
-    if (['Digit1', 'Digit2', 'Digit3'].includes(code)) { const i = +code[5] - 1; if (o.monde.imite) voulu.geste = i; else voulu.action = T.actions(o.monde)[i]?.id ?? null; }
-    if (code === 'Escape' && (o.monde.duel || o.monde.imite)) { voulu.fuir = true; return true; }
-    return false;
+  // ───────────── Entrer dans une région ─────────────
+
+  const attendre = ms => new Promise(f => setTimeout(f, ms));
+  /** Rideau de nuit : il cache le temps de peindre la région. */
+  async function rideau(titre, sous) { $('nuit-titre').textContent = titre; $('nuit-sous').textContent = sous; $('nuit').classList.add('la'); await attendre(420); }
+  const lever = () => { $('nuit').classList.remove('la'); };
+
+  function peindre(m) {
+    const p = o.partie, R = m.R, qui = m.final ? [...ORDRE.map(r => REGIONS[r].chef), 'toupi', 'commere'] : [R.clan, R.chef, ...R.proies, R.rodeur, R.voleur, R.garde, 'commere'], signature = `${m.region}|${p.terre.graine}|${qui.length}`;
+    for (const r of ORDRE) S.portraits(REGIONS[r].clan, CORPS[REGIONS[r].clan], r, r === m.region ? ['normal', 'content', 'mefiant', 'colere', 'peur'] : [VISAGE[attitude(T.peuple(m, REGIONS[r].clan))]]);
+    S.portraits(R.chef, CORPS[R.chef], m.region, ['normal', 'content', 'peur']); S.portraits('commere', CORPS.commere, 'prairie', ['content', 'rire']);
+    S.preparer(m.region, m.terrain, Object.fromEntries([['joueur', corpsJoueur(p.corps)], ...qui.map(e => [e, CORPS[e]])])); peint = signature;
   }
-  function entree(e) {
-    const r = { ...e, ...voulu, tap: voulu.tap || (o.monde.duel && e.bond) };
-    Object.assign(voulu, { action: null, geste: null, tap: false, fuir: false });
-    return r;
+  /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ou de voyager. */
+  async function entrer(nouvelles = null) {
+    const p = o.partie, R = REGIONS[p.terre.region];
+    if (!S) { S = creerScene($('scene')); if (!S) return o.impossible(); }
+    o.aller('nuit'); await rideau(p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, `Jour ${p.terre.jour}`);
+    if (o.partie !== p) { lever(); return; } // on a quitté entre-temps
+    if (p.perdue && !Number.isFinite(p.perdue.x)) p.perdue = null;
+    o.monde = T.creerMonde(p); acteurs = new WeakMap(); taille(L, H); peindre(o.monde); remise(); camera(o.monde, 0);
+    Son.ambiance(p.terre.niveau, p.terre.region); o.sauver(); lever();
+    if (nouvelles) P.matin(nouvelles); else o.aller('jeu');
   }
+  function remise() { hudVu = {}; mots.length = secoues.length = 0; Object.assign(voulu, VIDE); gel = null; doigt.id = pouce.id = null; doigt.x = doigt.y = 0; ralenti = secousse = 0; $('contexte').replaceChildren(); $('choix').hidden = true; delete document.body.dataset.duel; }
 
-  // ───────────── Réactions ─────────────
-  const R = {
-    miam(e) { const [x, y] = ecran(e, 0.6); if (!e.allie) Son.jouer(e.type === 'viande' || e.n > 1 ? 'gobe' : 'miam'); o.eclat(x, y, { baie: '#ff5d8f', fruit: '#ff9a3d', viande: '#ffb3a0' }[e.type], 3, 2, 0.09); if (e.n > 1) o.texte(x, y - 0.5, `+${e.n}`, '#ffd257'); },
-    soin() { const [x, y] = ecran(o.monde.joueur, 2.6); Son.jouer('soin'); o.texte(x, y, '♥', '#ff8f9b'); },
-    bond(e) { Son.jouer('bond'); o.eclat(...ecran(e, 0.1), '#e9d893', 8, 2.2, 0.13); },
-    repere(e) {
-      if (visible(e.b)) Son.jouer('alerte');
-      if (e.cible.role === 'petit') o.conseil('t-petit', 'Un rôdeur vise ton petit ! Interpose-toi ou donne l’ordre d’attaquer.');
-      else if (e.b.role === 'garde') o.conseil('t-garde', T.arme(o.monde) ? 'Le gardien arrive ! Charge-le avec un bond, ou sème-le.' : 'Le gardien arrive ! File te cacher dans les hautes herbes.');
-      else o.conseil('t-chasseur', `Un ${e.b.esp.nom} t’a repéré ! Les hautes herbes cachent bien.`);
-    },
-    seme(e) { if (visible(e)) o.texte(...ecran(o.monde.joueur, 3), 'Semé !', '#ffd257'); },
-    duel(e) {
-      Son.jouer('alerte'); resultat = null; o.sansJoy();
-      if (e.zap) { Son.jouer('zap'); o.texte(...ecran(e.b, 3), 'Zap !', '#ffe45c'); }
-      else if (e.surprise) o.texte(...ecran(e.b, 3), 'Surprise !', '#ffd257');
-      if (e.renfort) o.conseil('t-troupeau', 'Son troupeau le défend. Un animal isolé est bien plus facile.', true);
-      if (!T.arme(o.monde)) o.conseil('t-sansarme', 'Sans arme, tu ne peux qu’esquiver. Tiens bon : après trois esquives, il se lassera.', true);
-      o.conseil('t-duel', `Duel ! ${tactile ? 'Touche l’écran' : 'Appuie sur Espace'} quand les deux cercles se rejoignent.`, true);
-    },
-    coup(e) { resultat = [e.res === 'parfait' ? 'Parfait !' : e.res === 'bien' ? 'Touché !' : 'Raté…', e.res]; if (e.res === 'rate') return Son.jouer('rate'); Son.jouer(e.res === 'parfait' ? 'parfait' : 'touche'); Son.jouer('frappe'); o.eclat(...ecran(e, 1.2), e.c, e.res === 'parfait' ? 16 : 8, 4, 0.13); if (e.res === 'parfait') o.secouer(0.5); },
-    esquive(e) { resultat = [e.res === 'parfait' ? 'Esquive parfaite !' : 'Esquivé !', e.res]; Son.jouer(e.res === 'parfait' ? 'parfait' : 'bond'); },
-    riposte(e) { if (e.poison) Son.jouer('pouet'); o.eclat(...ecran(e, 1.2), e.poison ? '#c4ee5a' : e.c, 8, 3, 0.13); },
-    bloque() { resultat = ['Bloqué !', 'bien']; Son.jouer('bloque'); },
-    mal(e) { resultat = ['Aïe !', 'rate']; Son.jouer('mal'); o.secouer(1); navigator.vibrate?.(40); o.eclat(...ecran(e, 1.2), '#ff6f7d', 9, 4, 0.12); },
-    echappe(e) { resultat = ['Échappé !', 'rate']; Son.jouer('rate'); o.annoncer(`Le ${e.nom} s’est échappé.`); },
-    abandon() { Son.jouer('bond'); },
-    lasse(e) { Son.jouer('soin'); o.annoncer(`Le ${e.nom} en a assez : il s’en va.`); },
-    touche(e) { if (visible(e)) { Son.jouer('touche'); o.eclat(...ecran(e, 0.8), e.c, 5, 3, 0.1); } },
-    chasse(e) { Son.jouer('pop'); o.texte(...ecran(e, 1.6), 'Ouste !', '#ffd257'); },
-    gagne(e) {
-      const [x, y] = ecran(e, 1); Son.jouer('pop'); o.eclat(x, y, e.c, 16, 5, 0.16); o.texte(x, y - 1, `+${e.n}`, '#ffd257'); o.humeur('content', 1.5);
-      if (e.role === 'garde') o.annoncer('Le gardien boude et s’en va : ses fruits sont à toi !', true);
-      if (o.monde.st.viande && e.role !== 'garde') o.conseil('t-carcasse', 'Reste près de la viande pour manger. Des voleurs vont l’avoir sentie…');
-    },
-    voleur(e) { if (visible(e.b)) Son.jouer('alerte'); o.conseil('t-voleur', 'Une Chipouille vient voler ta viande ! Un bond dessus suffit à la chasser.'); },
-    geste(e) { Son.jouer(`geste${e.g}`); o.particule({ x: e.x, y: e.y * K - 3.6, vx: 0, vy: -0.8, geste: e.g, t: 0.75 }); },
-    encore() { Son.jouer('soin'); },
-    pardon(e) { Son.jouer('bloque'); o.texte(...ecran(e, 3), 'Tes plumes l’amusent : réessaie !', '#ffd257'); },
-    faux(e) { Son.jouer('rate'); o.texte(...ecran(e, 3), 'Hein ?', '#fff'); o.annoncer('Raté : attends un peu avant de réessayer.'); },
-    ami(e) {
-      Son.jouer('trouve'); const [x, y] = ecran(e, 2); for (let i = 0; i < 6; i++) o.particule({ x: x + (Math.random() - 0.5) * 2, y, vx: 0, vy: -2, coeur: true, r: 0.25, coul: '#ff6f9d', t: 1.2 }); o.texte(x, y - 1, `+${e.n}`, '#ffd257'); o.humeur('content', 2);
-      o.annoncer(e.role === 'peuple' ? (e.amis >= T.POUR_LE_CHEF ? 'Trois Toupis sont tes amis : le Grand Toupi veut te voir !' : `Un Toupi est ton ami. Encore ${T.POUR_LE_CHEF - e.amis} pour intéresser leur chef.`) : e.role === 'garde' ? 'Le Ronchonours te laisse ses fruits !' : `Le ${e.nom} te suit partout, maintenant.`, true);
-    },
-    soumis(e) { Son.jouer('trouve'); o.humeur('content', 1.5); o.annoncer(e.n >= T.POUR_LE_CHEF ? 'Trois Toupis vaincus : le Grand Toupi accepte ton défi !' : `Un Toupi s’incline. Encore ${T.POUR_LE_CHEF - e.n} avant de défier leur chef.`, true); },
-    region() { o.sauver(); Son.jouer('niveau'); o.fete(); setTimeout(o.finRegion, 2600); },
-    niveau(e) { Son.jouer('niveau'); Son.ambiance(e.n); o.humeur('content', 2); o.fete(); o.annoncer(`Ton cerveau grossit : ${T.NIVEAUX2[e.n - 1].toLowerCase()} !`, true); if (e.n === T.NIVEAU_PEUPLE) o.annoncer('Les Toupis te trouvent enfin intéressant : suis le drapeau.'); if (e.n === T.NIVEAU_CHEF) o.annoncer('Le Grand Toupi te prend au sérieux.'); o.sauver(); },
-    secoue(e) { Son.jouer('secoue'); e.a.secoue = 0.5; },
-    dodo() { Son.jouer('dodo'); },
-    reveil() { Son.jouer('soin'); o.annoncer('Bien dormi : tous tes cœurs sont revenus.'); o.sauver(); },
-    nid(e) { Son.jouer('pose'); o.eclat(...ecran(e, 0.2), '#a9824f', 12, 3, 0.15); o.annoncer('Nouvelle tanière ! Tu repartiras d’ici.'); o.sauver(); },
-    ordre(e) { Son.jouer('releve'); o.texte(...ecran(o.monde.joueur, 3), 'Attaque !', '#ffb3a8'); }, suivre() { Son.jouer('chant'); o.texte(...ecran(o.monde.joueur, 3), 'Suis-moi !', '#8fd8ff'); },
-    cri(e) { Son.jouer('cri'); o.secouer(0.6); const [x, y] = ecran(e, 1); for (const k of [0.5, 0.8, 1.1]) o.particule({ x, y, vx: 0, vy: 0, onde: 9 * k, coul: '#ffd257', t: 0.8 }); },
-    chant(e) { Son.jouer('chant'); const [x, y] = ecran(e, 1); for (const k of [0.45, 0.75, 1.1]) o.particule({ x, y, vx: 0, vy: 0, onde: 11 * k, coul: '#ffb3d1', t: 1.1 }); o.conseil('t-chant', 'Quelqu’un a répondu ! Suis le cœur, mais attention aux rôdeurs sur la route.'); },
-    danse() { Son.jouer('danse'); o.humeur('content', 3); o.sansJoy(); }, ponte() { o.ouvrirEditeur(); },
-    petit() { o.conseil('t-naissance', 'Un petit est né ! Protège-le : il deviendra un compagnon.'); },
-    grandit(e) { Son.jouer('niveau'); o.texte(...ecran(e, 2), 'Grand !', '#ffd257'); o.annoncer('Ton petit a grandi : il rejoint la bande !', true); },
-    compagnon(e) { Son.jouer('mal'); o.eclat(...ecran(e, 0.7), e.c, 12, 4, 0.14); o.annoncer(e.petit ? 'Ton petit s’est fait croquer…' : e.reste ? 'Un compagnon est tombé.' : 'Tu es seul, maintenant : ponds pour repeupler la bande !'); },
-    releve(e) { Son.jouer('releve'); o.secouer(1); o.annoncer(e.reste ? `Un compagnon prend la relève. Il en reste ${e.reste}.` : 'Un compagnon prend la relève. C’était le dernier !'); },
-    coquille() { o.conseil('t-coquille', 'Une coquille dorée brille dans des hautes herbes, quelque part…'); },
-    trouve(e) { Son.jouer('trouve'); o.eclat(...ecran(e, 0.5), '#ffd257', 18, 5, 0.14); o.annoncer(`Nouvelle pièce : ${S.PIECES2[e.id].nom} !`, true); o.sauver(); },
-    recupere(e) { Son.jouer('trouve'); o.annoncer(e.remise ? `${S.PIECES2[e.id].nom} : récupérée !` : `${S.PIECES2[e.id].nom} récupérée, changée en ADN.`); o.sauver(); },
-    mort(e) {
-      Son.jouer('mort'); o.secouer(1.5); o.eclat(...ecran(e, 1), e.c, 26, 6, 0.2);
-      const l = [e.par ? `Un ${e.par} a eu raison de ${o.partie.nom}.` : `${o.partie.nom} a trop pris de coups.`];
-      if (e.adn) l.push(`ADN perdu : ${e.adn}.`);
-      if (e.laissee) l.push(`Ta pièce « ${S.PIECES2[e.laissee].nom} » est restée là-bas. Suis la flèche rose pour la reprendre, sans mourir avant.`);
-      l.push(`${o.partie.social === 'bande' ? 'Deux cousins reprennent' : 'Un cousin reprend'} l’aventure depuis ta tanière.`);
-      if (e.oubliee) l.push(`« ${S.PIECES2[e.oubliee].nom} », laissée la fois d’avant, est perdue.`);
-      o.ecranMort(l);
-    },
-  };
+  function taille(l, h) {
+    L = l; H = h; finesse ||= min(2.5, max(1.5, devicePixelRatio || 1)); S?.taille(l, h, finesse);
+    const r = $('actions').getBoundingClientRect(); if (r.height) bas = max(10, h - r.bottom);
+  }
+  /** Si l'appareil peine, on baisse un peu la netteté plutôt que la fluidité. */
+  function mesurer(dt) { images++; lenteur += dt; if (images < 90) return; if (lenteur / images > 0.0195 && finesse > 1.3) { finesse = max(1.25, finesse - 0.35); S.taille(L, H, finesse); } images = lenteur = 0; }
 
-  function conseils() {
-    const p = o.partie, m = o.monde, s = p.terre.temps, j = m.joueur, acts = T.actions(m), a = id => acts.some(q => q.id === id);
-    if (m.duel || m.imite) { $('b-chant').hidden = true; return; }
-    o.conseil('t-marcher', 'La terre ferme, enfin ! Marche comme tu nageais.');
-    if (s > 5) o.conseil('t-manger', m.st.plantes ? 'Reste près d’un buisson pour manger ses baies, et secoue les arbres.' : 'Suis les empreintes : elles mènent aux troupeaux.');
-    if (s > 16 && m.st.viande) o.conseil('t-traque', 'Ils t’entendent dans le cercle. Approche doucement, vise un traînard, puis bondis dessus.');
-    if (s > 26) o.conseil('t-herbes', p.social === 'solo' ? 'Avance lentement dans les hautes herbes : invisible, et ta première attaque compte triple.' : 'Avance lentement dans les hautes herbes : on ne te voit plus.');
-    if (a('dormir') && s > 20) o.conseil('t-dormir', 'Ta tanière : dors ici pour retrouver tous tes cœurs.');
-    if (a('nicher')) o.conseil('t-nicher', 'Un bon coin secret : tu peux y installer ta tanière.');
-    if (a('imiter')) o.conseil('t-imiter', 'Tu peux imiter cette bête pour t’en faire une amie.');
-    if (a('ordre')) o.conseil('t-ordre', 'Donne l’ordre d’attaquer : ta bande s’en charge.');
-    if (p.terre.heritage === 'chasseur' && s > 34) o.conseil('t-cri', 'Ton cri terrible fait fuir les plus faibles : bouton Cri.');
-    if (m.arbres.some(q => q.geant && Math.hypot(q.x - j.x, q.y - j.y) < 12)) o.conseil('t-geant', 'Un arbre géant, plein de fruits… et son gardien. Bats-le, charme-le, ou agis caché dans l’herbe.');
-    if (Math.hypot(j.x - T.VILLAGE.x, j.y - T.VILLAGE.y) < 14) {
-      if (p.terre.niveau < T.NIVEAU_PEUPLE) o.conseil('t-jeune', `Les Toupis t’ignorent. Reviens quand tu seras « ${T.NIVEAUX2[T.NIVEAU_PEUPLE - 1].toLowerCase()} ».`);
-      else o.conseil('t-village', T.arme(m) ? 'Le village des Toupis. Imite-les pour t’allier, ou défie-les pour dominer.' : 'Le village des Toupis. Imite-les pour devenir leur alliée.');
+  // ───────────── Caméra ─────────────
+
+  function camera(m, dt) {
+    const j = m.joueur, d = m.duel, k = v => (dt ? 1 - Math.exp(-v * dt) : 1), face = d?.b ?? (m.choix?.type === 'aterre' ? m.choix.b : null); let b;
+    if (face) { const x = d ? d.centre : { x: (j.x + face.x) / 2, y: (j.y + face.y) / 2 }, gros = max(1, (face.r + j.r * 1.05) / 2.3); b = { x: x.x, y: x.y, s: H * 0.236 / gros, hz: H * 0.19, d: 9 }; b.h = H * 0.475 / b.s; }
+    else {
+      const pres = m.prise || m.danse || m.choix, s = pres ? H * 0.15 : max(H * 0.0975, L * 0.04) / m.st.vue;
+      b = { x: j.x + j.vx * (m.prise ? 0.32 : 0.24) + (m.prise ? 0 : j.sens * 0.7), y: j.y + j.vy * 0.12, s, hz: H * 0.2, d: pres ? 11 : 14, h: H * 0.47 / s };
+      if (m.final && !m.danse) { b.y -= 0.6; }
+      const l = L / 2 / s - 3; b.x = borne(b.x, l, LT - l); b.y = min(b.y, HT - 2.5);
     }
-    const chant = T.peutChanter(m);
-    if (chant) o.conseil('t-evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.');
-    $('b-chant').hidden = !chant;
+    cam.x += (b.x - cam.x) * k(face ? 6 : 5); cam.y += (b.y - cam.y) * k(5); for (const q of ['s', 'hz', 'h', 'd']) cam[q] += (b[q] - cam[q]) * k(face ? 5 : 3.6);
   }
 
-  function hud() {
-    const m = o.monde, p = o.partie, q = p.terre, j = m.joueur, k = min(1, q.croissance / T.SEUILS2[q.niveau - 1]);
-    const cle = [Math.ceil(j.pv), j.pvMax, p.adn, q.niveau, k, p.bande, q.petits, p.corps.c1, q.heritage].join();
-    if (cle !== hudVu) {
-      hudVu = cle;
-      o.coeurs(j.pv, j.pvMax); $('adn-n').textContent = p.adn;
-      $('bande').hidden = p.social !== 'bande';
-      $('bande').innerHTML = Array.from({ length: T.tailleBande(p) }, (_, i) => `<i style="${i < p.bande ? `background:${p.corps.c1}` : i < p.bande + q.petits ? `background:${p.corps.c1};scale:.6` : ''}"></i>`).join('');
-      $('bande').setAttribute('aria-label', `${p.bande} compagnon${p.bande > 1 ? 's' : ''}, ${q.petits} petit${q.petits > 1 ? 's' : ''}`);
-      $('jauge').innerHTML = T.SEUILS2.map((_, i) => `<i style="--k:${i + 1 < q.niveau ? 1 : i + 1 === q.niveau ? k : 0}"></i>`).join('');
-      $('taille').textContent = `${p.nom}, ${T.NIVEAUX2[q.niveau - 1].toLowerCase()}`;
-      $('b-zap').hidden = q.heritage !== 'chasseur'; $('b-zap').textContent = 'Cri';
+  // ───────────── Donner vie aux bêtes ─────────────
+
+  const REPOS = { x: 0, y: 0 };
+  /** Ce que montre une bête : visage, posture, gestes. */
+  function posture(m, b) {
+    const j = m.joueur, d = m.duel, moi = b === j, e = { vx: b.vx, vy: b.vy, sens: b.sens, r: b.r, humeur: 'normal', regard: { x: b.sens, y: 0 }, px: 0, py: 0, saut: 0, geste: b.geste, bouche: b.bouche ?? 0, dx: 0 };
+    const vers = q => { e.regard = { x: q.x - b.x, y: (q.y - b.y) * 0.4 }; };
+    if (moi) {
+      if (m.mort) { e.ko = true; e.vx = e.vy = 0; return e; }
+      if (d) return moiEnFace(m, d, b, e);
+      if (m.prise) { const q = m.prise, M = S.squelette(cle(q.b)), z = { haut: [0, 1], bas: [0, -1], gauche: [-0.9, 0], droite: [0.9, 0] }; e.saut = (M?.haut ?? 1) * 0.62 * q.b.r / b.r + abs(sin(o.t * 11)) * 0.08; const g = geste(); e.px = (g?.x ?? 0) * b.sens; e.py = g?.y ?? 0; e.humeur = 'surpris'; e.vx = e.vy = 0; if (q.pause > 0 && z[q.avant]) e.humeur = 'content'; return e; }
+      if (j.tCharge) { const k = 1 - j.tCharge / 0.34; e.saut = sin(k * PI) * 0.85; e.elan = 0.4; }
+      if (j.dresse) { e.py = 1; e.bouche = 1; } if (j.tapi) e.py = -1; if (j.incline > 0) { j.incline -= 1 / 60; e.py = -1; e.humeur = 'triste'; }
+      const v = hypot(j.vx, j.vy); if (v > 0.5) e.regard = { x: j.vx, y: j.vy * 0.5 }; else if (m.vise) vers(m.vise);
+      const danger = m.betes.find(q => q.cible === j); if (danger && v < 0.5) vers(danger);
+      e.humeur = j.tMal > 0 ? 'mal' : o.expression() ?? (j.dresse ? 'colere' : m.danse ? 'amour' : danger ? 'peur' : j.tCharge && m.st.viande ? 'colere' : j.tapi ? 'mefiant' : 'normal');
+      if (m.dodo) { e.dort = true; } return e;
     }
-    const reg = q.issue ? `Toupis : ${q.issue === 'allie' ? 'alliés' : 'dominés'}` : q.niveau < T.NIVEAU_PEUPLE ? '' : `Toupis : ${q.amis} ami${q.amis > 1 ? 's' : ''}${T.arme(m) || q.vaincus ? `, ${q.vaincus} vaincu${q.vaincus > 1 ? 's' : ''}` : ''} sur ${T.POUR_LE_CHEF}`;
-    if (reg !== regionVue) { regionVue = reg; $('region').textContent = reg; $('region').hidden = !reg; }
-    const l = m.duel || m.imite ? [{ id: 'fuir', txt: m.duel ? 'Fuir' : 'Laisser' }] : T.actions(m), cb = l.map(a => a.id + a.txt).join();
-    if (cb !== boutonsVus) {
-      boutonsVus = cb;
-      $('contexte').replaceChildren(...l.map(a => {
-        const b = Object.assign(document.createElement('button'), { textContent: a.txt.replace(' !', '\u00a0!'), className: a.id }), agir = () => { Son.reveiller(); if (a.id === 'fuir') voulu.fuir = true; else voulu.action = a.id; };
-        b.addEventListener('pointerdown', agir); b.onclick = e => { if (!e.detail) agir(); };
-        return b;
-      }));
+    if (d?.b === b || (m.choix?.type === 'aterre' && m.choix.b === b)) return autreEnFace(m, d, b, e);
+    const P = m.partie.terre.peuples[b.espece], cible = b.cible ?? (b.fuite ? b.menace : m.duel ? m.duel.b : dist(b, j) < 7 ? j : null); if (cible) vers(cible);
+    const at = b.role === 'clan' && P ? attitude(P) : null, equipe = b.role === 'membre' && !b.invite ? m.partie.terre.equipe.find(q => q.nom === b.nom) : null;
+    e.humeur = b.tMal > 0 ? 'mal' : b.emo?.h ?? (b.partenaire ? 'amour' : b.fuite ? 'peur' : b.mode === 'chasse' || (b.allie && m.ordre) ? 'colere' : b.mode === 'pleure' ? 'triste' : b.allie ? (equipe && equipe.loy < 42 ? 'mefiant' : 'content') : b.ami || b.invite ? 'content' : b.plie ? 'triste' : b.role === 'chasseur' ? 'mefiant' : at && dist(b, j) < 9 ? VISAGE[at] : 'normal');
+    if (b.mode === 'dort') e.dort = true;
+    if (b.role === 'chasseur' && b.cible) { e.px = 0.5; e.py = -0.35; e.bouche = 0.4; }
+    if (m.duel && (b.role === 'clan' || b.allie) && dist(b, m.duel.b) < 9) { const h = m.duel.fin; if (h && !b.geste) e.saut = abs(sin(o.t * 9 + b.r * 30)) * 0.25; }
+    if (b.incline) e.py = -1;
+    return e;
+  }
+  const HUM = { haut: 'fier', bas: 'content', avant: 'colere', arriere: 'surpris', neutre: 'normal' };
+  function moiEnFace(m, d, b, e) {
+    const z = d.zone, s = d.signe; e.vx = e.vy = 0; e.px = d.gx; e.py = d.gy; e.regard = { x: 1, y: -0.1 }; e.vif = 20;
+    e.humeur = b.tMal > 0 ? 'mal' : z === 'haut' && d.combat ? 'colere' : z === 'bas' && d.combat ? 'triste' : d.combat && z === 'neutre' ? 'mefiant' : HUM[z];
+    if (z === 'haut') e.bouche = d.combat ? 0.8 : 0.3; if (z === 'arriere') e.dx = -0.45 * min(1, abs(d.gx));
+    if (tFente > 0) { e.dx = sin((1 - tFente / 0.26) * PI) * 1.05; e.bouche = 1; e.humeur = 'colere'; e.px = 1; }
+    if (tSaut > 0) e.saut = sin((1 - tSaut / 0.42) * PI) * 0.95; if (tChante > 0) e.geste = 'chant';
+    if (s && (z === 'haut' || z === 'bas') && (s.type === 'menace' || s.type === 'ouverture')) e.aura = z === 'haut' ? '#ffd257' : '#ff9fd0';
+    if (s?.type === 'defi') { e.dx = 0.35 + s.pos * 0.5; e.px = 0.9; e.humeur = 'colere'; }
+    if (d.fin) { if (d.fin === 'ami') e.geste = 'danse'; if (d.fin === 'soumis' || d.fin === 'aterre') { e.py = 1; e.humeur = 'fier'; } if (d.fin === 'perdu') e.ko = true; if (d.fin === 'fuir') { e.sens = -1; e.vx = -7; } if (d.fin === 'paix') e.humeur = 'content'; }
+    return e;
+  }
+  function autreEnFace(m, d, b, e) {
+    e.vx = e.vy = 0; e.regard = { x: -1, y: 0 }; if (!d) { e.ko = m.choix.type === 'aterre' && b.role !== 'commere'; e.humeur = 'mal'; return e; }
+    const s = d.signe, q = tenue(b); e.px = d.pose[0]; e.py = d.pose[1]; e.vif = 13;
+    e.humeur = b.tMal > 0 ? 'mal' : d.combat ? (d.foudre >= 70 ? 'peur' : 'colere') : d.coeur >= 45 ? 'content' : 'mefiant';
+    if (d.combat && d.foudre >= 70 && !s) e.geste = 'tremble';
+    if (q.fente > 0) { q.fente -= 1 / 60; e.dx = -sin((1 - q.fente / 0.32) * PI) * 1.25; e.px = 1; e.py = q.coup === 'basse' ? -0.6 : 0.3; e.bouche = 1; }
+    if (q.recul > 0) { q.recul -= 1 / 60; e.dx = 0.35 * sin((1 - q.recul / 0.4) * PI); e.px = -0.7; }
+    if (s) {
+      if (s.type === 'attaque') { const k = s.t / s.duree; e.bouche = 0.3 + 0.5 * k; e.dx += 0.22 * k + (k > 0.6 ? sin(o.t * 60) * 0.03 : 0); e.humeur = 'colere'; }
+      if (s.type === 'appel') { e.humeur = d.combat ? 'mefiant' : 'content'; if (s.geste === 'tap') { e.geste = 'chant'; e.py = 0; } }
+      if (s.type === 'menace') { e.humeur = d.n.timide && !d.combat ? 'mefiant' : 'colere'; e.bouche = 0.35; }
+      if (s.type === 'ouverture') { if (s.etourdi) { e.humeur = 'mal'; e.px = sin(o.t * 5) * 0.4; e.py = -0.2 + 0.1 * sin(o.t * 7); } else e.humeur = d.combat ? 'surpris' : d.coeur >= 45 ? 'content' : 'normal'; }
+      if (s.type === 'regard') { e.humeur = 'surpris'; e.regard = { x: -1, y: 0.05 }; }
+      if (s.type === 'defi') { e.dx = -0.35 + s.pos * 0.5; e.humeur = 'colere'; }
+      if (s.type === 'offre') e.humeur = s.patience < 1 ? 'mefiant' : 'content';
+      if (s.type === 'danse') { e.humeur = 'content'; if (q.chante > 0) { q.chante -= 1 / 60; e.geste = 'chant'; } }
     }
-    const occupe = m.imite ? 'imite' : m.duel || m.dodo ? 'duel' : '';
-    if ((document.body.dataset.duel ?? '') !== occupe) { if (occupe) document.body.dataset.duel = occupe; else delete document.body.dataset.duel; o.taire(); }
-    $('gestes').hidden = !m.imite; $('gestes').classList.toggle('attend', m.imite?.phase !== 'joue');
-    $('actions').hidden = !!m.imite;
-    $('b-bond').textContent = m.duel ? (m.duel.tour === 'lui' ? 'Esquive' : 'Frappe') : 'Bond';
-    $('b-bond').style.setProperty('--k', m.duel ? 1 : 1 - j.tRechargeBond / m.st.recharge);
-    $('b-zap').style.setProperty('--k', 1 - m.tCri / 18);
+    if (d.fin) { const f = d.fin; if (f === 'ami') { e.geste = 'danse'; e.humeur = 'amour'; } if (f === 'soumis') { e.py = -1; e.geste = 'tremble'; e.humeur = 'peur'; } if (f === 'aterre') e.ko = true; if (f === 'perdu' || f === 'fuir') e.geste = 'rire'; if (f === 'ennui' || f === 'lasse') { e.humeur = 'degout'; e.sens = 1; } if (f === 'paix') e.humeur = 'content'; }
+    return e;
+  }
+  /** Ce qui suit une bête d'une image à l'autre : son acteur et ses petits élans. */
+  function tenue(b) { let q = acteurs.get(b); if (!q) { q = { p: cle(b), a: acteur(b.sens), x: b.x, y: b.y, r: b.r, fente: 0, recul: 0, chante: 0 }; q.a.acc = b.acc; acteurs.set(b, q); } return q; }
+  function vivant(m, b, dt) {
+    const q = tenue(b), M = S.squelette(q.p); if (!M) return null;
+    const e = posture(m, b); q.x = b.x + e.dx; q.y = b.y + (b === m.joueur && m.prise ? 0.05 : 0); q.r = b.r; q.aura = e.aura; q.force = (b.tMal ?? 0) > 0.18 ? 0.75 : 0; q.eclair = '#ffffff'; q.alpha = 1;
+    if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
+    else if (b.role === 'chasseur' && !b.cible && !b.emo && m.terrain.sol(b.x, b.y) === 'haute' && m.duel?.b !== b) q.alpha = m.st.oreilles ? 0.85 : 0.3; // tapi dans l'herbe : il faut de bonnes oreilles
+    if (m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.4 && abs(b.x - m.duel.centre.x) < 4) q.alpha = 0.35;
+    animer(q.a, M, e, dt); return q;
   }
 
-  // ───────────── Dessin ─────────────
-  const cligne = i => (o.t * 0.31 + i * 0.37) % 1 < 0.035;
-  function bete(b, extra = {}) {
-    const m = o.monde, j = m.joueur, v = Math.hypot(b.vx, b.vy), duel = m.duel?.b === b, cible = b.cible ?? (b.fuite ? b.menace : b.ami || b.role === 'peuple' || b.role === 'chef' || duel || m.imite?.b === b ? j : null);
-    const humeur = b.tMal > 0 ? 'mal' : b.role === 'partenaire' || (b.ami && !b.fuite) ? 'content' : b.fuite ? 'peur' : b.mode === 'chasse' || (duel && b.role !== 'proie') || (b.role === 'membre' && m.ordre) ? 'colere' : b.soumis ? 'peur' : 'normal';
-    D.ombre(c, b.x, b.y, b.r * 1.05);
-    D.dessinerProfil(c, b.corps, b.x + (extra.dx ?? 0), b.y * K, b.r, o.t + b.ph, {
-      sens: b.sens, marche: min(1, v / 2.2), humeur, cligne: cligne(b.r * 3), ouvre: b.bouche, geste: b.geste, flash: b.tMal > 0.15 ? 1 : 0, dort: b.mode === 'dort',
-      regard: cible ? { x: cible.x - b.x, y: (cible.y - b.y) * K } : { x: b.sens, y: 0 }, ...extra,
-    });
-    const haut = b.y * K - b.r * (D.hauteur(b.corps) + 1.55);
-    if (b.pv < b.pvMax && !b.soumis && !b.ami) { const w = max(1.1, b.r * 1.4); c.fillStyle = 'rgba(20,20,60,.55)'; c.fillRect(b.x - w / 2, haut, w, 0.18); c.fillStyle = '#ff7a6b'; c.fillRect(b.x - w / 2, haut, w * max(0, b.pv / b.pvMax), 0.18); }
-    c.textAlign = 'center'; c.lineJoin = 'round';
-    if (b.role === 'partenaire' || (b.ami && !m.imite)) { c.fillStyle = '#ff6f9d'; o.coeur(b.x, haut - 0.2 + sin(o.t * 4) * 0.1, b.role === 'partenaire' ? 0.45 : 0.24); }
-    if (b.mode === 'dort') { c.font = `900 0.8px ${POLICE}`; c.fillStyle = '#fff'; c.fillText('z', b.x + 0.7, haut + sin(o.t * 2) * 0.15); }
-    if (b.cible && b.mode === 'chasse' && !m.duel) mot('!', b.x, haut - 0.1, 1.1, b.cible === j ? '#ff5a5a' : '#ffd257');
-    if (m.ordre === b) { c.strokeStyle = '#ffb3a8'; c.lineWidth = 0.12; c.beginPath(); c.ellipse(b.x, b.y * K, b.r * 1.5, b.r * 0.75, 0, 0, 7); c.stroke(); }
-  }
-  function mot(txt, x, y, px, coul, l = 0.2) { c.font = `900 ${px}px ${POLICE}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = px * l; c.strokeStyle = ENCRE; c.strokeText(txt, x, y); c.fillStyle = coul; c.fillText(txt, x, y); }
+  // ───────────── La scène ─────────────
 
-  function dessiner(L, H, cam, s) {
-    const m = o.monde, p = o.partie, j = m.joueur, t = o.t, z = cam.z, d = m.duel;
-    c.save(); c.translate(L / 2 + sin(t * 71) * s, H / 2 + cos(t * 83) * s); c.scale(z, z); c.translate(-cam.x, -cam.y);
-    const vue = { x0: cam.x - L / 2 / z - 0.5, x1: cam.x + L / 2 / z + 0.5, y0: cam.y - H / 2 / z - 0.5, y1: cam.y + H / 2 / z + 0.5 };
-    const la = (q, r) => q.x > vue.x0 - r && q.x < vue.x1 + r && q.y * K > vue.y0 - r && q.y * K < vue.y1 + r + 3;
-    D.dessinerSol(c, m, vue, t);
-    for (const q of m.traces) if (la(q, 1)) D.dessinerTrace(c, q, m.st.viande);
-    // Cercle de bruit du carnivore
-    const guette = m.st.viande && !d && !m.danse && !m.mort && m.betes.some(b => b.role === 'proie' && !b.ami && Math.hypot(b.x - j.x, b.y - j.y) < 10);
-    rayonBruit += ((guette ? j.r + T.bruit(m) : 0) - rayonBruit) * 0.12;
-    if (rayonBruit > j.r) { c.globalAlpha = 0.5; c.strokeStyle = '#fff'; c.lineWidth = 0.08; c.setLineDash([0.25, 0.3]); c.beginPath(); c.ellipse(j.x, j.y * K, rayonBruit, rayonBruit * K, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
-
-    // Tout ce qui est debout se dessine du fond vers l'avant
-    const face = d?.b ?? m.imite?.b, l = [], aj = (y, f) => l.push([y, f]), T0 = p.terre.taniere;
-    if (la(T0, 3)) aj(T0.y - 0.6, () => D.dessinerTaniere(c, T0, p.social === 'bande', p.corps, t));
-    for (const q of D.DECOR_VILLAGE) if (la(q, 5)) aj(q.y, () => D.dessinerVillage(c, q, p.terre.issue, t));
-    for (const h of m.herbes) if (la(h, h.r + 2)) for (const q of D.brins(h)) aj(q.y, () => D.dessinerTouffe(c, q, t, Math.hypot(q.x - j.x, q.y - j.y) < 1.1 ? (q.x > j.x ? 0.3 : -0.3) : 0));
-    for (const a of m.arbres) if (la(a, a.geant ? 9 : 5)) aj(a.y, () => { a.secoue = max(0, (a.secoue ?? 0) - 0.016); const k = a.geant ? 1.75 : 1; D.dessinerArbre(c, a, t, [j, d?.b].some(q => q && q.y < a.y && a.y - q.y < 9 * k && abs(q.x - a.x) < 2.4 * k) ? (face ? 0.22 : 0.45) : 1); });
-    for (const b of m.buissons) if (la(b, 2)) aj(b.y, () => D.dessinerBuisson(c, b, t));
-    for (const q of m.carcasses) if (la(q, 2)) aj(q.y, () => D.dessinerCarcasse(c, q));
-    for (const f of m.fruits) if (la(f, 2)) aj(f.y, () => { D.ombre(c, f.x, f.y, 0.3); D.fruit(c, f.x, f.y * K - 0.2 - f.h, 0.27); });
-    if (m.capsule && la(m.capsule, 2)) aj(m.capsule.y + 0.8, () => D.dessinerCoquille(c, m.capsule.x, m.capsule.y * K - 0.9, 0.7, t));
-    if (p.perdue && la(p.perdue, 2)) aj(p.perdue.y, () => { D.halo(c, p.perdue.x, p.perdue.y * K - 0.8, 2, 0.7); D.vignette(c, p.perdue.piece.id, p.perdue.x, p.perdue.y * K - 0.8 + sin(t * 2) * 0.1, 0.75, p.corps.c1, p.corps.c2, t); });
-    for (const q of D.lisiere(vue.x0 - 3, vue.x1 + 3, vue.y0 / K - 3, vue.y1 / K + 3)) aj(q.y, () => D.dessinerLisiere(c, q));
-    for (const b of m.betes) if (la(b, 4)) aj(b.y, () => {
-      // Un rôdeur tapi dans l'herbe ne se voit qu'avec de bonnes oreilles
-      const tapi = b.role === 'chasseur' && !b.cible && m.herbes.some(h => Math.hypot(h.x - b.x, h.y - b.y) < h.r);
-      if (tapi) c.globalAlpha = m.st.oreilles ? 0.9 : 0.35;
-      if (face && b !== face && Math.hypot(b.x - cam.x, b.y - face.y) < 7) c.globalAlpha = 0.25; // on ne voit bien que les deux concernés
-      const elan = d?.b === b ? charge(d, 'lui') : 0; bete(b, elan ? { dx: b.sens * elan } : {}); c.globalAlpha = 1;
-    });
-    if (!m.mort) aj(j.y, () => {
-      const v = Math.hypot(j.vx, j.vy); D.ombre(c, j.x, j.y, j.r * 1.05);
-      if (j.protege && !d && !m.dodo && !p.terre.issue) { c.globalAlpha = 0.35 + 0.2 * sin(t * 8); c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.beginPath(); c.ellipse(j.x, j.y * K, j.r * 1.5, j.r * 0.8, 0, 0, 7); c.stroke(); }
-      c.globalAlpha = j.cachee ? 0.7 : 1;
-      D.dessinerProfil(c, p.corps, j.x + (d ? j.sens * charge(d, 'moi') : 0), j.y * K, j.r, t + j.ph, {
-        sens: j.sens, marche: min(1, v / 2.2), saut: j.tCharge ? sin((0.32 - j.tCharge) / 0.32 * Math.PI) * 0.9 : d?.tour === 'lui' && d.pause && d.res !== 'rate' ? sin(d.pause / 0.45 * Math.PI) * 0.8 : 0,
-        humeur: j.tMal > 0 ? 'mal' : o.expression ?? (d ? (T.arme(m) ? 'colere' : 'peur') : j.chasseurs ? 'peur' : 'normal'), cligne: cligne(1), ouvre: j.bouche, geste: j.geste, dort: m.dodo > 0,
-        regard: d || m.imite ? { x: j.sens, y: 0 } : v > 0.5 ? { x: j.vx, y: j.vy * K } : { x: j.sens, y: 0 }, flash: j.tMal > 0.35 ? 1 : 0,
-      }); c.globalAlpha = 1;
-    });
-    l.sort((a, b) => a[0] - b[0]); for (const [, f] of l) f();
-    o.particules(1);
-    if (d) dessinerDuel(d); else if (m.imite) dessinerImite(m.imite, cam.x, vue.y0 + 2.6);
-    c.restore();
-    if (m.dodo) { c.globalAlpha = min(1, sin(m.dodo / 2.4 * Math.PI) * 1.3); c.fillStyle = '#1b1a4a'; c.fillRect(0, 0, L, H); mot('Zzz…', L / 2, H / 2, 40, '#fff6e3'); c.globalAlpha = 1; }
-    if (!m.mort && !d && !m.imite && !m.dodo) fleches(m, p, j);
-  }
-  /** Avancée de celui qui frappe, juste après l'appui. */
-  function charge(d, qui) { return d.pause > 0 && d.res && d.tour === qui && d.pause < 0.46 ? sin(d.pause / 0.45 * Math.PI) * 1.1 : 0; }
-
-  function dessinerDuel(d) {
-    const m = o.monde, j = m.joueur, moi = d.tour === 'moi', q = moi ? d.b : j, corps = moi ? d.b.corps : o.partie.corps;
-    if (d.pause > 0) { if (resultat && d.tour) mot(resultat[0], q.x, q.y * K - q.r * 3.6 - (0.45 - d.pause), 1.05, { parfait: '#ffd257', bien: '#fff', rate: '#ff9d94' }[resultat[1]]); return; }
-    const x = q.x, y = q.y * K - D.hauteur(corps) * q.r, R = max(1.25, q.r * 1.25), k = d.t / d.duree, pres = abs(d.t - d.duree) < T.FENETRE.bien * (moi ? 1 : m.st.esquive), coul = moi ? '#ffd257' : '#8fd8ff';
-    c.lineWidth = 0.42; c.strokeStyle = 'rgba(20,20,60,.55)'; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-    c.lineWidth = 0.24; c.strokeStyle = pres ? '#fff' : coul; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-    c.lineWidth = 0.34; c.strokeStyle = ENCRE; c.beginPath(); c.arc(x, y, max(0.1, R * (1 + 2 * (1 - k))), 0, 7); c.stroke(); c.lineWidth = 0.2; c.strokeStyle = coul; c.stroke();
-    mot(moi ? 'Frappe !' : 'Esquive !', x, y - R - 0.5, 0.85, coul);
-  }
-  function dessinerImite(q, x, y) {
-    const n = q.suite.length;
-    for (let i = 0; i < n; i++) {
-      const fait = q.phase === 'montre' ? i <= q.i : i < q.i || q.phase === 'fin' && q.ok, X = x + (i - (n - 1) / 2) * 1.35, montre = q.phase === 'montre' ? i === q.i && q.t > 0.12 : fait;
-      c.beginPath(); c.arc(X, y, 0.56, 0, 7); c.fillStyle = montre ? D.COUL_GESTES[q.suite[i]] : 'rgba(255,246,227,.75)'; c.fill(); c.lineWidth = 0.12; c.strokeStyle = ENCRE; c.stroke();
-      if (montre) D.symbole(c, q.suite[i], X, y, 0.42); else if (fait) { c.fillStyle = ENCRE; c.beginPath(); c.arc(X, y, 0.13, 0, 7); c.fill(); }
+  const PICTO_CLAN = { ami: 'coeur', plie: 'griffe' };
+  function composer(m, dt) {
+    const j = m.joueur, p = m.partie, T0 = p.terre.taniere, betes = [], objets = [], icones = [], visible = (q, r = 3) => abs(q.x - cam.x) < (L / 2 / cam.s + r) * max(1, (cam.d + cam.y - q.y) / cam.d) && q.y > cam.y - 44 && q.y < cam.y + cam.d;
+    for (const b of m.betes) {
+      if (b.fini || !visible(b, 4)) continue; const q = vivant(m, b, dt); if (!q) continue; betes.push(q); const haut = (S.squelette(q.p).haut * b.r + q.a.saut * b.r) + 0.42;
+      if (m.duel?.b === b) { const s = m.duel.signe; if (s?.type === 'appel') icones.push({ bulle: [s.geste === 'tap' ? 'note' : { g: 'fleche', a: s.geste === 'bas' ? PI : 0 }], x: q.x + 0.35, y: b.y, z: haut * 0.96, k: 0.62 }); if (s?.type === 'offre') icones.push({ bulle: [s.objet.id ? 'coquille' : s.objet.g], x: q.x + 0.35, y: b.y, z: haut * 0.96, k: 0.62 }); continue; }
+      const l = m.duel ? null : b.emo?.bulle ?? (b.nouvelle?.mauvais ? ['exclam', 'oeil'] : b.veut && b.donne ? [b.veut, { g: 'fleche', a: PI / 2 }, b.donne] : b.veut ? [b.veut] : b === m.chef && T.chefPret(m) ? ['couronne2'] : b.mode === 'pleure' ? ['larme'] : null);
+      if (l) icones.push({ bulle: l, x: b.x, y: b.y, z: haut, k: 0.5, fond: b.nouvelle?.mauvais ? '#ffb0a0' : undefined });
+      else if (!m.duel && b.cible === j) icones.push({ g: 'exclam', x: b.x, y: b.y, z: haut + 0.2 + 0.06 * sin(o.t * 12), k: 0.5, teinte: '#ff8f7a' });
+      else if (b.partenaire) icones.push({ g: 'coeur', x: b.x, y: b.y, z: haut + 0.25 + 0.08 * sin(o.t * 5), k: 0.55 });
+      else if (b.mode === 'dort') icones.push({ g: 'zzz', x: b.x + 0.5 * b.sens, y: b.y, z: haut + 0.1 + 0.12 * sin(o.t * 2), k: 0.4 });
+      else if (!m.duel && b.role === 'clan' && !b.enfant && !b.fuite && dist(b, j) < 9 && (b.ami || b.plie)) icones.push({ g: PICTO_CLAN[b.ami ? 'ami' : 'plie'], x: b.x, y: b.y, z: haut + 0.1, k: 0.26, alpha: 0.9 });
     }
-    mot(q.phase === 'montre' ? 'Regarde bien' : q.phase === 'joue' ? 'À toi !' : q.ok ? (q.tours > 1 ? 'Bravo, encore une !' : 'Bravo !') : 'Raté…', x, y - 0.95, 0.75, '#fff');
+    const moi = vivant(m, j, dt); betes.push(moi);
+    if (j.porte && !m.duel && !m.mort) { const M = S.squelette('joueur'), [bx, by] = M.dos[6]; objets.push({ g: j.porte.g, x: j.x + (bx + 0.1) * j.r * moi.a.sens, y: j.y + 0.08, z: max(0, (M.sol - by + moi.a.py * 0.25 + moi.a.saut) * j.r - 0.42), k: 0.5, devant: 0.1 }); }
+    if (visible(T0, 5) && !m.final) objets.push({ g: 'taniere', x: T0.x, y: T0.y - 1, k: 0.82, l: 3.4 });
+    for (const f of m.objets) if (visible(f)) objets.push({ g: f.g, x: f.x, y: f.y, z: f.h, k: f.g === 'gibier' ? 0.6 : 0.56, lueur: f.vole || f.g === 'perle' || f.g === 'coquille' ? '#ffe07a' : undefined });
+    for (const k of m.carcasses) if (visible(k)) objets.push({ g: 'gibier', x: k.x, y: k.y, k: 0.55 + 0.5 * k.r * (0.45 + 0.55 * k.reste / k.max), l: 1.6 });
+    if (m.capsule && visible(m.capsule)) objets.push({ g: 'coquille', x: m.capsule.x, y: m.capsule.y, z: 0.1 + 0.08 * sin(o.t * 2), k: 0.85, lueur: '#ffe07a' });
+    if (p.perdue && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, k: 0.01, lueur: '#ff8fc0' });
+    // Les fruits se voient dans l'arbre, les baies sur le buisson : on sait où aller
+    for (const a of m.terrain.arbres) if (a.n > 0 && visible(a, 6)) { const g = S.decor(a.e.t), h = g.h * a.e.k, w = g.l * a.e.k; for (let i = 0; i < a.n; i++) { const u = des(a.x, i, 3) - 0.5, v = des(a.y, i, 7); objets.push({ g: m.R.fruits[i % m.R.fruits.length], x: a.e.x + u * w * 0.62, y: a.e.y + 0.03, z: h * (0.42 + 0.26 * v), k: a.geant ? 0.62 : 0.46, a: sin(o.t * 1.5 + i) * 0.12, l: 0.01 }); } }
+    if (m.st.plantes) for (const a of m.terrain.buissons) if (a.n > 0 && visible(a)) for (let i = 0; i < a.n; i++) objets.push({ g: 'baies', x: a.e.x + (des(a.x, i, 1) - 0.5) * 1.5, y: a.e.y + 0.05, z: 0.18 + des(a.y, i, 2) * 0.62, k: 0.34, l: 0.01 });
+    for (let i = secoues.length - 1; i >= 0; i--) { const a = secoues[i]; a.choc = max(0, a.choc - dt * 1.5); if (!a.choc) secoues.splice(i, 1); }
+    const f = calme.matches ? 0 : secousse; return { cam: { ...cam, x: cam.x + sin(o.t * 71) * f * 0.1, hz: cam.hz + cos(o.t * 83) * f * 6 }, betes, objets, icones, heros: j, moi, dt, fermer: m.duel ? 1 : 0 };
   }
+
+  // ───────────── Par-dessus la scène ─────────────
+
+  /** Texte cerné, lisible sur n'importe quel fond. */
+  function ecrire(txt, x, y, px, coul = '#fff', { cote = 'center', alpha = 1 } = {}) { c.globalAlpha = alpha; c.font = `900 ${px}px ${POLICE}`; c.textAlign = cote; c.lineJoin = 'round'; c.lineWidth = px * 0.26; c.strokeStyle = ENCRE; c.strokeText(txt, x, y); c.fillStyle = coul; c.fillText(txt, x, y); c.globalAlpha = 1; }
+  const picto = (g, x, y, k, a = 0) => S.picto(c, g, x, y, k, a);
+  /** Petit mot qui s'envole. ou = { x, y, z } dans le monde, ou { X, Y } à l'écran. */
+  function mot(txt, ou, coul = '#fff', px = 20, g = null, t = 1) { mots.push({ txt, coul, px, g, t: 0, vie: t, ...ou }); if (mots.length > 14) mots.shift(); }
+  function envoler(dt) {
+    for (let i = mots.length - 1; i >= 0; i--) {
+      const q = mots[i]; q.t += dt; if (q.t > q.vie) { mots.splice(i, 1); continue; } let X = q.X, Y = q.Y; if (X === undefined) { const v = S.vue(q.x, q.y, q.z ?? 1.6); if (v[3] < 2) continue; [X, Y] = v; }
+      const k = min(1, q.t * 7), e = k < 1 ? 1.35 - 0.35 * k : 1, a = min(1, (q.vie - q.t) * 4), y = Y - 34 * (1 - (1 - q.t / q.vie) ** 2), px = q.px * e; X = borne(X, 70, L - 70); ecrire(q.txt, X, max(26, y), px, q.coul, { alpha: a }); if (q.g) { c.globalAlpha = a; c.font = `900 ${px}px ${POLICE}`; picto(q.g, X + c.measureText(q.txt).width / 2 + px * 0.72, max(26, y) - px * 0.34, px * 0.95); c.globalAlpha = 1; }
+    }
+  }
+  /** Flèche au bord de l'écran vers ce qui est hors champ, ou repère sautillant s'il est visible. */
+  function fleche(m, q, coul, icone, { fort = false } = {}) {
+    if (!q) return; const j = m.joueur, [X, Y, s, d] = S.vue(q.x, q.y, 1), dedans = d > 3 && X > 40 && X < L - 40 && Y > 30 && Y < H - 24;
+    if (dedans) { if (fort && dist(q, j) > 3.4) { const h = (S.squelette(cle(q))?.haut ?? 1.2) * (q.r > 3 ? 1.6 : q.r ?? 1), y = max(96, S.vue(q.x, q.y, h + 1.1)[1] - 12) + sin(o.t * 5) * 4; c.globalAlpha = 0.95; c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X - 10, y - 12); c.lineTo(X + 10, y - 12); c.lineTo(X, y + 2); c.closePath(); c.stroke(); c.fill(); c.globalAlpha = 1; } return; }
+    const a = Math.atan2((q.y - j.y) * 0.62, q.x - j.x), rx = L / 2 - o.marges.x - 34, haut = 66, by = H - 40, cy = (haut + by) / 2, k = min(rx / abs(cos(a) || 1e-6), (by - haut) / 2 / abs(sin(a) || 1e-6)); let x = L / 2 + cos(a) * k, y = cy + sin(a) * k;
+    if (y > H - 150 && x > L - 270) { y = H - 160; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
+    if (x < L * 0.4 && y > H - 90) y = H - 90;
+    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.arc(0, 0, 18, 0.55, PI * 2 - 0.55); c.lineTo(28, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
+    if (typeof icone === 'string') picto(icone, x, y + (PIEDS_AU_SOL.has(icone) ? 9 : 0), 22); else icone(x, y);
+    if (fort) ecrire(`${round(dist(q, j))} m`, x, y + 34, 12);
+  }
+  const PIEDS_AU_SOL = new Set(['pomme', 'poire', 'prune', 'orange', 'baies', 'viande', 'gibier', 'coquille', 'fleurCadeau', 'poisson', 'noix', 'perle', 'champignon', 'taniere']);
+
+  function surcouche(m, dt) {
+    const j = m.joueur, p = m.partie, d = m.duel, libre = !d && !m.prise && !m.danse && !m.dodo && !m.mort && !m.choix;
+    if (libre) {
+      // Cercle de bruit du carnivore : au-delà, ses proies ne l'entendent pas
+      const guette = m.st.viande && m.betes.some(b => b.role === 'proie' && !b.suit && dist(b, j) < 11); bruitVu += ((guette ? j.r + T.bruit(m) : 0) - bruitVu) * min(1, dt * 7);
+      if (bruitVu > j.r) { const [X, Y, s, D] = S.vue(j.x, j.y); c.globalAlpha = 0.55; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.setLineDash([7, 9]); c.lineDashOffset = -o.t * 9; c.beginPath(); c.ellipse(X, Y, bruitVu * s, bruitVu * s * cam.h / D, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+      const A = T.actions(m), q = A.find(a => a.b)?.b;
+      if (q) { const [X, Y, s, D] = S.vue(q.x, q.y), r = q.r * s * 1.05; c.strokeStyle = '#fff'; c.lineWidth = 3; c.globalAlpha = 0.85; c.setLineDash([r * 0.5, r * 0.28]); c.lineDashOffset = -o.t * 16; c.beginPath(); c.ellipse(X, Y, r, r * cam.h / D, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+      for (const b of m.betes) { // un prénom, ça change tout
+        const n = b === q ? nomCourt(b) : b.nom && (b.role === 'clan' || b.role === 'membre' || b.enfant) && dist(b, j) < 5 ? b.nom : null; if (!n) continue;
+        const [X, Y, , D] = S.vue(b.x, b.y); if (D > 3) ecrire(n, X, Y + 17, b === q ? 14 : 12, b === q ? '#fff6e3' : '#ffffffd0');
+      }
+      for (const b of m.betes) if (b.pv < b.pvMax && !b.allie && !b.ami && !b.plie && !b.suit && (b.role === 'proie' || b.role === 'chasseur' || b.role === 'garde')) { const [X, Y, s, D] = S.vue(b.x, b.y, (S.squelette(cle(b))?.haut ?? 1) * b.r + 0.25), w = 34; if (D < 3 || abs(X - L / 2) > L / 2) continue; c.fillStyle = 'rgba(20,20,60,.6)'; c.fillRect(X - w / 2 - 1, Y - 4, w + 2, 7); c.fillStyle = '#ff7a6b'; c.fillRect(X - w / 2, Y - 3, w * max(0, b.pv / b.pvMax), 5); void s; }
+      // Le cercle des Lumignons : rester immobile, entouré
+      if (m.region === 'bois' && m.lumieres >= 2 && m.cercle > 0.15) { const [X, Y, s, D] = S.vue(j.x, j.y), R = j.r * s * 1.7, k = min(1, m.cercle / 2.6); c.lineWidth = 5; c.strokeStyle = 'rgba(20,20,60,.5)'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, 0, 7); c.stroke(); c.strokeStyle = m.lumieres >= 3 ? '#a8ffd8' : '#cfd6ff'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, -PI / 2, -PI / 2 + PI * 2 * (m.lumieres >= 3 ? k : 0.02)); c.stroke(); ecrire(m.lumieres >= 3 ? 'Ne bouge plus…' : `${m.lumieres} Lumignons sur 3`, X, Y + 34, 15, '#d8fff0'); }
+      fleches(m, p, j);
+      if (p.perdue) { const [X, Y, , D] = S.vue(p.perdue.x, p.perdue.y, 0.9 + 0.1 * sin(o.t * 2)); if (D > 3 && abs(X - L / 2) < L / 2) { const im = vignette(p.perdue.piece); c.drawImage(im, X - 24, Y - 24, 48, 48); } }
+    }
+    face.dessiner(m, dt); envoler(dt);
+    if (m.dodo) { tNuit = min(1, tNuit + dt * 0.8); c.globalAlpha = tNuit * 0.85; c.fillStyle = '#1b1a4a'; c.fillRect(0, 0, L, H); c.globalAlpha = 1; } else tNuit = 0;
+  }
+  const vignettes = {}, vignette = q => vignettes[`${q.id}${q.s}${o.partie.corps.c1}${o.partie.corps.c2}`] ??= imagePiece(corpsJoueur(o.partie.corps), q, 128);
+  const nomCourt = b => (b.nom && b.role !== 'chef' ? `${b.nom}${b.car ? `, ${CARACTERE(b)}` : ''}` : b.n.nom);
+  const CARACTERE = b => b.car;
 
   function fleches(m, p, j) {
-    const f = (q, coul, icone, h = 1) => o.fleche({ x: q.x, y: q.y * K - h }, coul, icone), t = o.t, T0 = p.terre.taniere;
-    if (m.partenaire) f(m.partenaire, '#fff6e3', (x, y) => { c.fillStyle = '#ff4f86'; o.coeur(x, y, 8 + sin(t * 6)); });
-    if (p.perdue) f(p.perdue, '#ff9fc0', (x, y) => D.vignette(c, p.perdue.piece.id, x, y, 10, p.corps.c1, p.corps.c2));
-    if (m.capsule && (p.terre.heritage === 'malin' || Math.hypot(m.capsule.x - j.x, m.capsule.y - j.y) < 24)) f(m.capsule, '#ffd257', (x, y) => D.dessinerCoquille(c, x, y, 9, 0));
-    if (p.terre.niveau >= T.NIVEAU_PEUPLE && !p.terre.issue) f(T.VILLAGE, '#7fd8d0', (x, y) => { c.strokeStyle = ENCRE; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x - 5, y + 9); c.lineTo(x - 5, y - 8); c.stroke(); c.fillStyle = ENCRE; c.beginPath(); c.moveTo(x - 5, y - 9); c.lineTo(x + 8, y - 4); c.lineTo(x - 5, y + 1); c.fill(); });
-    if (j.pv <= 3) f(T0, '#d8a45c', (x, y) => { c.fillStyle = ENCRE; c.beginPath(); c.arc(x, y + 5, 8, Math.PI, 0); c.fill(); });
-    const alerte = m.betes.filter(b => (b.role === 'chasseur' || b.role === 'garde') && b.cible), petit = alerte.find(b => b.cible.role === 'petit');
-    if (petit) f(petit, '#ff8f6b', (x, y) => mot('!', x, y + 6, 18, '#fff'));
-    if (m.st.alerte) for (const b of m.betes) if (b.role === 'chasseur' && Math.hypot(b.x - j.x, b.y - j.y) < 24) f(b, '#ff5a5a', (x, y) => mot('!', x, y + 6, 18, '#fff'));
-    // Sans rien en vue, un carnivore sent où se trouve le troupeau le plus proche
-    if (m.st.viande && !m.carcasses.length && !m.betes.some(b => b.role === 'proie' && !b.ami && Math.hypot(b.x - j.x, b.y - j.y) < 13)) { const tr = [...m.troupeaux].filter(q => q.nb).sort((a, b) => Math.hypot(a.x - j.x, a.y - j.y) - Math.hypot(b.x - j.x, b.y - j.y))[0]; if (tr) f(tr, '#e9c79a', (x, y) => { c.fillStyle = '#7a4a2f'; for (const s of [-4, 0, 4]) { c.beginPath(); c.arc(x + s, y - 4 + abs(s) * 0.4, 2, 0, 7); c.fill(); } c.beginPath(); c.arc(x, y + 3, 4.5, 0, 7); c.fill(); }); }
+    const but = T.objectif(m), Tn = p.terre.taniere, alerte = m.betes.filter(b => b.role === 'chasseur' && (b.cible?.joueur || b.cible?.allie));
+    for (const b of alerte) if (b.cible.role === 'petit') fleche(m, b, '#ff8f6b', 'larme'); else if (b.cible === j || m.st.alerte) fleche(m, b, '#ff6b5e', 'exclam');
+    if (m.st.alerte) for (const b of m.betes) if (b.role === 'chasseur' && !b.cible && dist(b, j) < 26) fleche(m, b, '#ffb0a0', 'oeil');
+    if (p.perdue) fleche(m, p.perdue, '#ff9fc0', (x, y) => c.drawImage(vignette(p.perdue.piece), x - 14, y - 14, 28, 28));
+    if (m.capsule && (p.terre.heritage === 'malin' || dist(m.capsule, j) < 24)) fleche(m, m.capsule, '#ffe9a8', 'coquille');
+    if (j.pv <= 2 && !m.final) fleche(m, Tn, '#e9c79a', 'taniere');
+    // Sans rien en vue, un carnivore flaire le troupeau le plus proche
+    if (m.st.viande && !but.urgent && !m.carcasses.length && !m.betes.some(b => b.role === 'proie' && !b.suit && dist(b, j) < 12)) fleche(m, m.betes.filter(b => b.role === 'proie' && !b.suit).sort((a, b) => dist(a, j) - dist(b, j))[0], '#e9c79a', 'viande');
+    if (but.cible) fleche(m, but.cible, but.urgent ? '#ffd257' : but.dur ? '#ffcf8a' : '#ffd0e4', but.g, { fort: true });
   }
 
-  /** Caméra : suit le joueur, et se rapproche pendant un duel ou une imitation. */
-  function camera(cam, dt, L, H) {
-    const m = o.monde, j = m.joueur, face = m.duel?.b ?? m.imite?.b, base = min(H / 11.5, L / 23);
-    const x = face ? (j.x + face.x) / 2 : j.x + j.vx * 0.15, y = (face ? (j.y + face.y) / 2 : j.y + j.vy * 0.15) * K - (face ? 1.9 : 2);
-    const z = face ? min(H / 9, L / 15) / max(1, face.r * 0.8) : base / m.st.vue, k = dt ? 1 - Math.exp(-5 * dt) : 1, kz = dt ? 1 - Math.exp(-4 * dt) : 1;
-    cam.z += (z - cam.z) * kz; cam.x += (x - cam.x) * k; cam.y += (y - cam.y) * k;
-    if (!face) { cam.x = max(cam.x, L / 2 / cam.z - 1); cam.x = min(cam.x, T.TERRAIN.L + 5 - L / 2 / cam.z); cam.y = max(cam.y, H / 2 / cam.z - 3.6); cam.y = min(cam.y, T.TERRAIN.H * K + 3.4 - H / 2 / cam.z); }
+  // ───────────── Compteurs et boutons ─────────────
+
+  /** Ne touche à la page que si la valeur a changé. */
+  const change = (k, v) => hudVu[k] !== v && (hudVu[k] = v, true);
+  const bouton = (a, i) => {
+    const b = document.createElement('button'), k = Object.assign(document.createElement('canvas'), { width: 72, height: 72 }), agir = () => { Son.reveiller(); if (a.id === 'fuir') voulu.fuir = true; else voulu.action = a.id; };
+    S.picto(k.getContext('2d'), a.g, 36, PIEDS_AU_SOL.has(a.g) ? 62 : a.g === 'bulle' ? 62 : 36, a.g === 'bulle' ? 27 : a.g === 'taniere' ? 17 : 52);
+    b.className = a.id; b.append(k, a.txt.replace(' !', '\u00a0!')); b.addEventListener('pointerdown', agir); b.onclick = e => { if (!e.detail) agir(); }; if (i < 3) b.dataset.touche = i + 1; return b;
+  };
+  function hud() {
+    const m = o.monde, p = o.partie, q = p.terre, j = m.joueur, d = m.duel, k = min(1, q.croissance / T.SEUILS2[q.niveau - 1]);
+    if (change('pv', `${Math.ceil(j.pv)}/${j.pvMax}`)) o.coeurs(j.pv, j.pvMax);
+    if (change('adn', p.adn)) $('adn-n').textContent = p.adn;
+    if (change('bande', [p.bande, q.petits, q.niveau, p.corps.c1].join())) { $('bande').hidden = p.social !== 'bande'; $('bande').innerHTML = Array.from({ length: T.tailleBande(p) }, (_, i) => `<i style="${i < p.bande ? `background:${p.corps.c1}` : i < p.bande + q.petits ? `background:${p.corps.c1};scale:.6` : ''}"></i>`).join(''); $('bande').setAttribute('aria-label', `${p.bande} compagnon${p.bande > 1 ? 's' : ''}, ${q.petits} petit${q.petits > 1 ? 's' : ''}`); }
+    if (change('jauge', `${q.niveau}|${k.toFixed(3)}`)) { $('jauge').innerHTML = T.SEUILS2.map((_, i) => `<i style="--k:${i + 1 < q.niveau ? 1 : i + 1 === q.niveau ? k : 0}"></i>`).join(''); $('jauge').setAttribute('aria-label', `${T.NIVEAUX2[q.niveau - 1]}, niveau ${q.niveau} sur 5`); }
+    if (change('porte', j.porte?.g ?? '')) { const e = $('porte'); e.hidden = !j.porte; if (j.porte) { const g = e.getContext('2d'); g.clearRect(0, 0, 72, 72); S.picto(g, j.porte.g, 36, 58, 52); } }
+    const but = d || m.prise || m.choix ? null : T.objectif(m); $('b-objectif').hidden = !but;
+    if (but) { if (change('but', but.txt + but.g)) { $('objectif-txt').textContent = but.txt; const g = $('objectif-g').getContext('2d'); g.clearRect(0, 0, 56, 56); S.picto(g, but.g, 28, PIEDS_AU_SOL.has(but.g) ? 47 : 28, 42); $('b-objectif').classList.toggle('urgent', !!but.urgent); } if (but.reste !== undefined || hudVu.reste) { hudVu.reste = but.reste !== undefined; $('b-objectif').style.setProperty('--k', but.reste ?? 0); } }
+    clan(m); const l = d ? (d.fin || d.epreuve ? [] : [{ id: 'fuir', txt: 'Filer', g: 'fleche' }]) : T.actions(m);
+    if (change('boutons', l.map(a => a.id + a.txt + a.g).join())) $('contexte').replaceChildren(...l.map(bouton));
+    const mode = d ? 'duel' : m.prise ? 'prise' : m.choix ? 'choix' : m.dodo || m.danse ? 'pause' : '';
+    if (change('mode', mode)) { if (mode) document.body.dataset.duel = mode; else delete document.body.dataset.duel; if (mode) { o.sansJoy(); lacherTout(); } o.taire(); }
+    $('b-bond').style.setProperty('--k', 1 - j.tRechargeBond / m.st.recharge); $('b-bond').classList.toggle('tapi', !!j.tapi); $('b-bond').style.setProperty('--cri', 1 - m.tCri / 7);
+    face.hud(m, change); P.choix(m, change);
   }
-  const remise = () => { hudVu = boutonsVus = regionVue = '-'; resultat = null; };
-  return { R, conseils, hud, dessiner, camera, entree, touche, remise, tap: () => { voulu.tap = true; } };
+  /** Le visage du clan : à gauche leur confiance, à droite leur crainte. */
+  function clan(m) {
+    const P1 = T.peuple(m), at = P1.pop <= 0 ? 'disparu' : attitude(P1), e = $('b-clan'); e.hidden = !!m.final; if (m.final || !change('clan', [at, round(P1.c), round(P1.k), T.chefPret(m)].join())) return;
+    if (hudVu.c0 !== undefined) { const dc = P1.c - hudVu.c0, dk = P1.k - hudVu.k0; if (abs(dc) >= 2 || abs(dk) >= 2) { e.classList.remove('bouge'); void e.offsetWidth; e.classList.add('bouge'); } } hudVu.c0 = P1.c; hudVu.k0 = P1.k;
+    dessinerClan($('clan-g').getContext('2d'), 66, 66, m.R.clan, P1, m.region); $('clan-txt').textContent = HUMEUR_CLAN[at]; e.setAttribute('aria-label', `Carnet. ${NATURE[m.R.clan].pl} : ${HUMEUR_CLAN[at]}, confiance ${round(P1.c)}, crainte ${round(P1.k)}`);
+  }
+  function dessinerClan(g, x, y, espece, P1, region) {
+    const at = P1.pop <= 0 ? 'disparu' : attitude(P1), R = 58, h = VISAGE[at], img = S.portraits(espece, CORPS[espece], region, [])[h] ?? Object.values(S.portraits(espece, CORPS[espece], region, []))[0];
+    g.clearRect(x - 66, y - 66, 132, 132); g.save(); g.beginPath(); g.arc(x, y, 47, 0, 7); g.clip(); if (img) g.drawImage(img, x - 50, y - 50, 100, 100); if (at === 'disparu') { g.fillStyle = 'rgba(30,30,70,.75)'; g.fillRect(x - 50, y - 50, 100, 100); } g.restore();
+    g.lineCap = 'round'; const arc = (a, b, coul, w, sens) => { g.strokeStyle = coul; g.lineWidth = w; g.beginPath(); g.arc(x, y, R - 3, a, b, sens); g.stroke(); }, cote = (v, coul, s, seuil) => { const a0 = PI / 2 + s * 0.28, a1 = -PI / 2 + (s > 0 ? PI * 2 : 0) - s * 0.28, k = a => a0 + (a1 - a0) * a; arc(k(0), k(1), 'rgba(24,22,66,.72)', 13, s < 0); if (v > 0.02) arc(k(0), k(min(1, v)), coul, 8, s < 0); const q = k(seuil); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + cos(q) * (R - 10), y + sin(q) * (R - 10)); g.lineTo(x + cos(q) * (R + 4), y + sin(q) * (R + 4)); g.stroke(); };
+    cote(abs(P1.c) / 100, P1.c < 0 ? '#8f86d5' : '#ff6f8f', 1, SEUIL_AMI / 100); cote(P1.k / 100, '#ffcf3f', -1, SEUIL_CRAINTE / 100);
+  }
+
+  // ───────────── Doigts et clavier ─────────────
+
+  // doigt = face-à-face et rodéo, sur tout l'écran ; pouce = moitié droite en balade ; touches = clavier
+  const doigt = { id: null, x0: 0, y0: 0, t0: 0, x: 0, y: 0, loin: 0 }, pouce = { id: null, x0: 0, y0: 0, t0: 0, fait: null }, touches = { x: 0, y: 0, tapi: false }, PORTEE = 66;
+  const occupe = () => { const m = o.monde; return !!(m && (m.duel || m.prise || m.choix || m.danse || m.dodo || gel)); };
+  const lacherTout = () => { doigt.id = pouce.id = null; doigt.x = doigt.y = 0; pouce.fait = null; };
+  function geste() { const x = doigt.id !== null ? doigt.x : touches.x, y = doigt.id !== null ? -doigt.y : -touches.y; return x || y ? { x: borne(x, -1, 1), y: borne(y, -1, 1) } : null; }
+  function saisir(e) { Object.assign(doigt, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, x: 0, y: 0, loin: 0 }); }
+  /** Un doigt se pose. Renvoie vrai si la terre ferme s'en occupe. */
+  function appui(e, surBond = false) {
+    const m = o.monde; if (gel) { if (o.t - gel.t < gel.apres + 0.45) return true; const muet = gel.muet; gel = null; $('annonce').classList.remove('la'); o.taire(); if (muet) return true; }
+    if (m.duel || m.prise) { if (doigt.id === null) saisir(e); return true; }
+    if (m.choix || m.danse || m.dodo) return true;
+    if (!surBond && toucher(m, e.clientX, e.clientY)) return true;
+    if (!surBond && e.clientX < L * 0.5) return false;
+    if (pouce.id === null) Object.assign(pouce, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, fait: null }); return true;
+  }
+  function bouge(e) {
+    const m = o.monde; if (!m) return;
+    if ((m.duel || m.prise) && !gel) {
+      if (doigt.id === null && e.pointerType === 'touch' && e.target === o.toile) saisir(e); if (doigt.id !== e.pointerId) return;
+      const dx = e.clientX - doigt.x0, dy = e.clientY - doigt.y0, n = hypot(dx, dy); doigt.loin = max(doigt.loin, n); if (n > PORTEE) { doigt.x0 += dx * (1 - PORTEE / n); doigt.y0 += dy * (1 - PORTEE / n); } doigt.x = dx / max(PORTEE, n); doigt.y = dy / max(PORTEE, n); return;
+    }
+    if (pouce.id === e.pointerId) { const dy = e.clientY - pouce.y0; if (!pouce.fait && dy < -30) { pouce.fait = 'cri'; voulu.cri = true; } else if (dy > 24 && pouce.fait !== 'cri' && pouce.fait !== 'bond') pouce.fait = 'tapi'; else if (pouce.fait === 'tapi' && dy < 10) pouce.fait = 'debout'; }
+  }
+  function lache(e, annule) {
+    if (doigt.id === e.pointerId) { if (!annule && doigt.loin < 15 && o.t - doigt.t0 < 0.32) voulu.tap = true; doigt.id = null; doigt.x = doigt.y = 0; }
+    if (pouce.id === e.pointerId) { if (!pouce.fait && !annule) o.bondir(); pouce.id = null; pouce.fait = null; }
+  }
+  /** Toucher une bête, c'est s'adresser à elle ; ou y envoyer sa bande. */
+  function toucher(m, X, Y) {
+    let q = null, best = 34; for (const b of m.betes) { if (b.allie || b.fini) continue; const [x, y, s, d] = S.vue(b.x, b.y, b.r * 0.75); if (d < 3) continue; const e = hypot(x - X, y - Y) - b.r * s * 0.6; if (e < best) { best = e; q = b; } }
+    if (!q) return false; const a = T.actions(m).find(a => a.b === q); if (a) { voulu.action = a.id; if (m.vise !== q) voulu.vise = q; return true; }
+    if (m.partie.bande && T.arme(m) && ['proie', 'chasseur', 'garde', 'voleur'].includes(q.role) && !q.ami && dist(q, m.joueur) < 16) { voulu.ordre = q; return true; }
+    if (['clan', 'chef', 'commere'].includes(q.role) && dist(q, m.joueur) < 6) { voulu.vise = q; return true; } return false;
+  }
+  function touche(code, bas_, dir) {
+    const m = o.monde; if (gel && bas_) { if (o.t - gel.t > gel.apres + 0.45) { gel = null; o.taire(); } return true; }
+    if (dir) { if (bas_) { if (dir[0]) touches.x = dir[0]; if (dir[1]) touches.y = dir[1]; } else { if (dir[0] === touches.x) touches.x = 0; if (dir[1] === touches.y) touches.y = 0; } return m.duel || m.prise; }
+    if (code === 'ShiftLeft' || code === 'KeyC') { touches.tapi = bas_; return true; } if (!bas_) return false;
+    if (code === 'KeyR') { voulu.cri = true; return true; } if (/^Digit[123]$/.test(code)) { if (m.choix) voulu.choix = m.choix.options[+code[5] - 1]; else voulu.action = T.actions(m)[+code[5] - 1]?.id ?? null; return true; }
+    if (code === 'Escape' && m.duel) { voulu.fuir = true; return true; } if (code === 'KeyJ' || code === 'Tab') { P.carnet(); return true; } return false;
+  }
+  function entree(e) {
+    const m = o.monde; if (pouce.id !== null && !pouce.fait && o.t - pouce.t0 > 0.15) { pouce.fait = 'bond'; o.bondir(); }
+    const r = { ...e, ...voulu, geste: geste(), tapi: pouce.fait === 'tapi' || touches.tapi, tap: voulu.tap || (!!m.duel && e.bond) }; Object.assign(voulu, VIDE); return r;
+  }
+
+  // ───────────── Le temps ─────────────
+
+  /** Le temps des règles : figé la première fois qu'un geste apparaît, ralenti sur les beaux coups. */
+  function rythme(dt) { if (gel && o.t - gel.t > gel.apres) return 0; if (ralenti > 0) { ralenti -= dt; return dt * 0.18; } return dt; }
+  /** Première fois : on arrête tout le temps de lire. muet = le toucher qui relance ne compte pas comme un geste. */
+  function geler(txt, apres = 0.5, muet = false) { gel = { t: o.t, apres, muet, txt }; o.annoncer(txt, { urgent: true, tenir: true }); }
+
+  const outils = { o, c, cam, tenue, mot, ecrire, picto, geler, vignette, bouton, dessinerClan, nomCourt, entrer, cle,
+    get S() { return S; }, get L() { return L; }, get H() { return H; }, get bas() { return bas; }, get gel() { return gel; }, voulu, tactile,
+    secouer: n => { secousse = max(secousse, n); }, ralentir: t => { ralenti = t; }, sauter: () => { tSaut = 0.42; }, chanter: () => { tChante = 0.4; }, fendre: () => { tFente = 0.26; },
+    secouerArbre: a => { const e = S.arbres.find(e => e.x === a.e.x && e.y === a.e.y); if (e) { S.secouer(e); if (!secoues.includes(e)) secoues.push(e); } },
+    eclats(b, coul, n = 10, v = 3, type = 'etincelle', r = 0.3) { for (let i = 0; i < n; i++) { const a = random() * 7, k = (0.35 + random()) * v; S.particule({ type, x: b.x, y: b.y + 0.1, z: b.z ?? 0.9 * (b.r ?? 1), vx: cos(a) * k, vy: sin(a) * k * 0.4, vz: (0.3 + random()) * v * 0.8, g: 7, vie: 0.5 + random() * 0.4, r: r * (0.6 + random() * 0.7), coul, va: (random() - 0.5) * 9 }); } },
+    onde: (b, r, coul) => S.particule({ type: 'onde', x: b.x, y: b.y, r, coul, vie: 0.8 }),
+    pluie(b, type, n = 7, coul = '#ffffff') { for (let i = 0; i < n; i++) S.particule({ type, x: b.x + (random() - 0.5) * 1.8 * (b.r ?? 1), y: b.y + 0.2, z: 0.8 + random() * (b.r ?? 1), vz: 1 + random() * 1.2, vx: (random() - 0.5) * 0.8, vie: 1.1 + random() * 0.6, r: 0.26 + random() * 0.18, coul, a: (random() - 0.5) * 0.5 }); } };
+  const P = panneaux(outils), face = surFace(outils), R = reactions(outils, P);
+
+  /** Une image complète. dt = temps écoulé ; actif = le jeu tourne. */
+  function dessiner(dt, actif = true) {
+    const m = o.monde; if (!m || !S || !peint) return; if (actif) mesurer(dt); tSaut = max(0, tSaut - dt); tChante = max(0, tChante - dt); tFente = max(0, tFente - dt); secousse = max(0, secousse - dt * 4);
+    const lent = ralenti > 0 ? dt * 0.3 : dt; camera(m, dt); S.rendre(composer(m, lent)); c.clearRect(0, 0, L, H); if (actif || m.mort) surcouche(m, dt);
+  }
+
+  return { R, P, entrer, taille, dessiner, hud, entree, appui, bouge, lache, touche, rythme, occupe, remise, outils, conseils: () => R.conseils(), repos: REPOS,
+    /** Après l'éditeur : la bête a changé, il faut la repeindre. */
+    habiller: (brouillon = false) => S.habiller('joueur', { ...corpsJoueur(o.partie.corps), ...(brouillon && { fin: false }) }), get scene() { return S; }, get cam() { return cam; } };
 }

@@ -2,7 +2,6 @@
 import * as S from './sim.js';
 import * as T from './terre.js';
 import * as D from './dessin.js';
-import * as DT from './dessin-terre.js';
 import { ecranTerre } from './main-terre.js';
 import * as Son from './son.js';
 
@@ -13,6 +12,7 @@ const toile = $('toile'), c = toile.getContext('2d');
 const CLE = 'petitbond.partie', CLE_SON = 'petitbond.sons', CLE_ANCIENNES = 'petitbond.anciennes';
 const calme = matchMedia('(prefers-reduced-motion: reduce)');
 const debout = matchMedia('(orientation: portrait) and (pointer: coarse)');
+const marges = { x: 0 };
 let L = 0, H = 0, t = 0, etat = 'titre';
 let partie = null, monde = null, cam = { x: 0, y: 0, z: 1, n: 1 }, secousse = 0, expression = null;
 let particules = [], choix = { regime: 'algues', social: 'solo' }, tCinema = 0, tMort = 0, tSauve = 0;
@@ -48,8 +48,8 @@ $('fichier').onchange = async e => {
 // ───────────── Écrans ─────────────
 function aller(e) {
   etat = e; document.body.dataset.etat = e; document.body.dataset.phase = partie?.phase ?? 1;
-  joy = null; touches.clear();
-  if (e === 'titre') $('b-continuer').hidden = !S.valider(lire(CLE));
+  joy = null; touches.clear(); terre.lacherTout();
+  if (e === 'titre') { $('b-continuer').hidden = !S.valider(lire(CLE)); delete document.body.dataset.duel; }
 }
 const clic = (id, f) => { $(id).onclick = () => { Son.reveiller(); Son.jouer('clic'); f(); }; };
 // Pas de « click » sur téléphone tant qu'un autre doigt touche l'écran : ces boutons réagissent donc au doigt lui-même.
@@ -100,11 +100,12 @@ clic('b-continuer', () => { partie = S.valider(lire(CLE)); partie ? entrer() : a
 clic('b-importer', () => $('fichier').click());
 clicDoigt('b-pause', () => { sauver(); aller('pause'); });
 clicDoigt('b-reprendre', () => aller('jeu'));
+for (const id of ['b-clan', 'b-objectif']) clicDoigt(id, () => terre.P.carnet());
 clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });
-clicDoigt('b-renaitre', () => { regles().renaitre(monde); hudVu = ''; particules = []; sauver(); recadrer(); aller('jeu'); });
-clic('b-suite', () => { if (surTerre()) { monde.joueur.protege = 4; aller('jeu'); } else debarquer(); });
+clicDoigt('b-renaitre', () => { regles().renaitre(monde); hudVu = ''; particules = []; sauver(); if (surTerre()) terre.reprendre(); else recadrer(); aller('jeu'); });
+clic('b-suite', debarquer);
 $('b-chant').addEventListener('pointerdown', () => { Son.reveiller(); chantVoulu = 0.2; });
 $('b-chant').onclick = () => { chantVoulu = 0.2; }; // clavier et lecteurs d’écran
 
@@ -119,30 +120,40 @@ for (const k of ['musique', 'bruits']) {
 libelles();
 
 function entrer() {
-  monde = regles().creerMonde(partie);
-  particules = []; annonces.length = 0; hudVu = ''; terre.remise(); Son.ambiance(surTerre() ? partie.terre.niveau : partie.niveau);
-  recadrer();
-  if (partie.fini) return ecranFin(); // phase 1 déjà terminée : direction la terre ferme
+  particules = []; annonces.length = 0; taire(); hudVu = ''; expression = null; secousse = 0;
+  if (surTerre()) { if (!monde?.terrain) monde = null; terre.entrer(); return; }
+  monde = S.creerMonde(partie); Son.ambiance(partie.niveau); recadrer();
+  if (partie.fini) return ecranFin(); // déjà terminée : direction la terre ferme
   aller('jeu');
-  if (partie.pret && !partie.fini) dire('La surface est tout en haut : nage !');
+  if (partie.pret) annoncer('La surface est tout en haut : nage !');
 }
 const zoomVoulu = () => Math.min(H / 11, L / 19) / monde.U / monde.st.vue;
-function recadrer() { if (surTerre()) { cam = { x: 0, y: 0, z: 1, n: 1 }; terre.camera(cam, 0, L, H); return; } cam = { x: monde.joueur.x, y: monde.joueur.y, z: zoomVoulu(), n: partie.niveau }; }
+function recadrer() { cam = { x: monde.joueur.x, y: monde.joueur.y, z: zoomVoulu(), n: partie.niveau }; }
 
 // ───────────── Annonces et conseils ─────────────
 const annonces = [];
-let finAnnonce = 0, cadreAnnonce = null;
-function annoncer(txt, fete = false, urgent = false) { if ((urgent || annonces.length < 4) && !annonces.some(a => a.txt === txt)) annonces[urgent ? 'unshift' : 'push']({ txt, fete, urgent }); }
-const dire = annoncer;
-function conseil(cle, txt, urgent) { if (!partie.vus.includes(cle)) { partie.vus.push(cle); annoncer(txt, false, urgent); } }
+let finAnnonce = 0, cadreAnnonce = null, fixee = false;
+/** Message en haut de l'écran. fete = bonne nouvelle ; urgent = passe devant ; tenir = reste jusqu'à taire() ; visage = image ; c, k = effet sur la confiance et la crainte. */
+function annoncer(txt, q = {}) {
+  if (q.urgent) finAnnonce = 0;
+  if ((q.urgent || annonces.length < 4) && !annonces.some(a => a.txt === txt)) annonces[q.urgent ? 'unshift' : 'push']({ txt, t, ...q });
+}
+const taire = () => { fixee = false; finAnnonce = 0; };
+/** Conseil donné une seule fois. S'il y a déjà du monde, il attend son tour. */
+function conseil(cle, txt, urgent) { if (partie.vus.includes(cle) || (!urgent && annonces.length > 1)) return; partie.vus.push(cle); annoncer(txt, { urgent, garde: true }); }
 function defiler() {
-  if (t < finAnnonce) return;
-  // En plein duel, seuls les messages qui le concernent s'affichent ; les autres attendent
-  const el = $('annonce'), i = surTerre() && (monde.duel || monde.imite) ? annonces.findIndex(a => a.urgent) : 0, a = i < 0 ? null : annonces.splice(i, 1)[0];
+  if (fixee || t < finAnnonce) return;
+  // En plein face-à-face, seuls les messages urgents s'affichent ; les autres attendent, et les vieux s'effacent
+  for (let i = annonces.length - 1; i >= 0; i--) if (!annonces[i].garde && !annonces[i].fete && t - annonces[i].t > 14) annonces.splice(i, 1);
+  const el = $('annonce'), i = surTerre() && terre.occupe() ? annonces.findIndex(a => a.urgent) : 0, a = i < 0 ? null : annonces.splice(i, 1)[0];
   if (!a) { el.classList.remove('la'); cadreAnnonce = null; return; }
-  el.textContent = insec(a.txt); el.className = a.fete ? 'la fete' : 'la';
+  $('annonce-txt').textContent = insec(a.txt); $('annonce-g').hidden = !a.visage;
+  if (a.visage) { const g = $('annonce-g').getContext('2d'); g.clearRect(0, 0, 112, 112); g.drawImage(a.visage, 0, 0, 112, 112); }
+  $('annonce-plus').replaceChildren(...[['c', a.c], ['k', a.k]].filter(([, v]) => v).map(([cle, v]) => Object.assign(document.createElement('b'), { className: cle, textContent: `${v > 0 ? '+' : '−'}${Math.abs(v)}`, ariaLabel: `${cle === 'c' ? 'Confiance' : 'Crainte'} ${v > 0 ? 'plus' : 'moins'} ${Math.abs(v)}` })));
+  el.className = `la${a.fete ? ' fete' : ''}${a.visage ? ' visage' : ''}`;
+  epouser($('annonce-txt'));
   const q = el.getBoundingClientRect(); cadreAnnonce = { x: q.width / 2 + 28, y: q.bottom + 20 };
-  finAnnonce = t + 2 + a.txt.length * 0.045;
+  fixee = !!a.tenir; finAnnonce = t + 2 + a.txt.length * 0.045;
 }
 
 // ───────────── Commandes ─────────────
@@ -153,26 +164,27 @@ toile.addEventListener('pointerdown', e => {
   Son.reveiller();
   if (etat === 'editeur') return edAppui(e);
   if (etat !== 'jeu') return;
-  if (monde.duel) { terre.tap(); return; } // en duel, tout l'écran sert de bouton
-  if (monde.imite) return;
-  if (e.clientX > L * 0.55) { bondVoulu = 0.2; return; }
+  if (surTerre()) { if (terre.appui(e)) return; } else if (e.clientX > L * 0.55) { bondVoulu = 0.2; return; }
   if (!joy) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
 });
 addEventListener('pointermove', e => {
   if (ed.prise || ed.carte) return edBouge(e);
+  if (etat === 'jeu' && surTerre() && terre.bouge(e)) return;
   // Pouce resté posé pendant un écran (mort, pause) : il reprend la main sans devoir se relever
-  if (!joy && etat === 'jeu' && !monde.duel && !monde.imite && e.pointerType === 'touch' && e.target === toile && e.clientX <= L * 0.55) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
+  if (!joy && etat === 'jeu' && e.pointerType === 'touch' && e.target === toile && e.clientX <= L * 0.5) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
   if (joy?.id !== e.pointerId) return;
   const R = 52, dx = e.clientX - joy.x0, dy = e.clientY - joy.y0, d = Math.hypot(dx, dy);
   if (d > R) { joy.x0 += dx * (1 - R / d); joy.y0 += dy * (1 - R / d); } // le manche suit le pouce
   joy.x = dx / Math.max(R, d); joy.y = dy / Math.max(R, d);
 });
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (ed.prise || ed.carte) edLache(ev === 'pointercancel'); if (joy?.id === e.pointerId) joy = null; });
-$('b-bond').addEventListener('pointerdown', () => { Son.reveiller(); bondVoulu = 0.2; });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (ed.prise || ed.carte) edLache(ev === 'pointercancel'); if (surTerre() && monde) terre.lache(e, ev === 'pointercancel'); if (joy?.id === e.pointerId) joy = null; });
+$('b-bond').addEventListener('pointerdown', e => { Son.reveiller(); if (surTerre()) terre.appui(e, true); else bondVoulu = 0.2; });
+$('b-bond').onclick = e => { if (!e.detail) bondVoulu = 0.2; }; // clavier et lecteurs d’écran
 $('b-zap').addEventListener('pointerdown', () => { Son.reveiller(); zapVoulu = 0.2; });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
-  if (etat === 'jeu' && surTerre() && terre.touche(e.code)) return;
+  if (etat === 'panneau') { if (e.code === 'Escape') document.querySelector('#panneau-corps .fermer, #panneau-corps .gros')?.click(); return; }
+  if (etat === 'jeu' && surTerre() && terre.touche(e, true, DIR[e.code])) { e.preventDefault(); return; }
   if (e.code === 'Escape' && (etat === 'jeu' || etat === 'pause')) { sauver(); aller(etat === 'jeu' ? 'pause' : 'jeu'); return; }
   if (etat !== 'jeu') return;
   if (DIR[e.code]) { touches.add(e.code); e.preventDefault(); }
@@ -180,8 +192,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') chantVoulu = 0.2;
   if (e.code === 'KeyF') zapVoulu = 0.2;
 });
-addEventListener('keyup', e => touches.delete(e.code));
-addEventListener('blur', () => touches.clear());
+addEventListener('keyup', e => { touches.delete(e.code); if (surTerre() && monde) terre.touche(e, false, DIR[e.code]); });
+addEventListener('blur', () => { touches.clear(); terre.lacherTout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sauver(); Son.endormir(); if (etat === 'jeu') aller('pause'); } });
 addEventListener('pagehide', sauver);
 for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(ev, e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
@@ -214,7 +226,7 @@ const REACTIONS = {
   pouet(e) { if (vu(e)) Son.jouer('pouet'); },
   soin() { Son.jouer('soin'); texte(monde.joueur.x, monde.joueur.y - monde.U, '♥', '#ff8f9b'); },
   chant(e) {
-    Son.jouer('chant'); expression = ['content', 1.2]; annonces.length = 0; finAnnonce = 0;
+    Son.jouer('chant'); expression = ['content', 1.2]; annonces.length = 0; taire();
     for (const k of [0.45, 0.75, 1.1]) particules.push({ x: e.x, y: e.y, vx: 0, vy: 0, onde: 11 * monde.U * k, coul: '#ffb3d1', t: 1.1 });
     conseil('chant', 'Quelqu’un a répondu ! Suis le cœur. Attention, les chasseurs aussi ont entendu.');
   },
@@ -229,23 +241,23 @@ const REACTIONS = {
   renfort() { Son.jouer('soin'); annoncer('Un petit rejoint la bande !'); },
   jardin() { conseil('jardin', 'Un jardin gardé ! À piller ou à conquérir : suis la feuille.'); },
   gardien(e) { if (vu(e.b)) Son.jouer('alerte'); conseil('gardien', S.arme(monde) ? 'Les gardiens défendent le jardin : esquive leur charge, puis frappe !' : 'Sans arme, impossible de battre les gardiens. Vole la coquille et file !'); },
-  conquis(e) { Son.jouer('trouve'); for (const k of ['#ffd257', '#7fe07a']) eclat(e.x, e.y, k, 16, 7, 0.16); texte(e.x, e.y, `+${e.n}`, '#ffd257'); annoncer('Jardin conquis !', true); expression = ['content', 1.5]; },
+  conquis(e) { Son.jouer('trouve'); for (const k of ['#ffd257', '#7fe07a']) eclat(e.x, e.y, k, 16, 7, 0.16); texte(e.x, e.y, `+${e.n}`, '#ffd257'); annoncer('Jardin conquis !', { fete: true }); expression = ['content', 1.5]; },
   charognard() { Son.jouer('alerte'); conseil('charognard', 'Ta prise attire un rival : mange vite !'); },
   repere(e) { if (vu(e.b)) { Son.jouer('alerte'); conseil('chasseur', `Un ${e.b.esp.nom} t’a repéré ! Quand il tremble, bondis sur le côté.`); } },
   esquive(e) { texte(monde.joueur.x, monde.joueur.y - monde.U * 1.3, 'Bien esquivé !', '#ffd257'); },
   ami(e) { conseil('ami', `Les ${e.b.esp.nom}s te trouvent sympathique : ils te suivent.`); if (vu(e.b)) texte(e.b.x, e.b.y - e.b.r, '♥', '#ff8f9b'); },
   craint(e) { annoncer(`Les ${e.nom}s ont peur de toi, maintenant.`); },
   coquille() { conseil('coquille', 'Une coquille dorée flotte dans le coin : elle cache une nouvelle pièce.'); },
-  trouve(e) { Son.jouer('trouve'); eclat(e.x, e.y, '#ffd257', 18, 5, 0.14); annoncer(`Nouvelle pièce : ${S.PIECES[e.id].nom} !`, true); expression = ['content', 1.5]; sauver(); },
+  trouve(e) { Son.jouer('trouve'); eclat(e.x, e.y, '#ffd257', 18, 5, 0.14); annoncer(`Nouvelle pièce : ${S.PIECES[e.id].nom} !`, { fete: true }); expression = ['content', 1.5]; sauver(); },
   recupere(e) { Son.jouer('trouve'); eclat(e.x, e.y, '#fff', 12, 4, 0.12); annoncer(e.remise ? `${S.PIECES[e.id].nom} : récupérée !` : `${S.PIECES[e.id].nom} récupérée, changée en ADN.`); sauver(); },
   niveau(e) {
     Son.jouer('niveau'); Son.ambiance(e.n); expression = ['content', 2];
     for (const k of ['#ffd257', '#ff7a6b', '#7fe07a', '#8fd8ff']) eclat(monde.joueur.x, monde.joueur.y, k, 9, 8, 0.14);
-    annoncer(`Tu grandis : ${S.NIVEAUX[e.n - 1]} !`, true);
+    annoncer(`Tu grandis : ${S.NIVEAUX[e.n - 1]} !`, { fete: true });
     conseil('niveau', 'Tu as une place de plus pour une pièce.');
     sauver();
   },
-  pret() { Son.jouer('niveau'); annoncer('Ton espèce est prête !', true); annoncer('La surface est tout en haut : nage !'); sauver(); },
+  pret() { Son.jouer('niveau'); annoncer('Ton espèce est prête !', { fete: true }); annoncer('La surface est tout en haut : nage !'); sauver(); },
   mort(e) {
     Son.jouer('mort'); secousse = 1.5; eclat(e.x, e.y, e.c, 26, 6, 0.2);
     const lignes = [e.par ? `Un ${e.par} a eu raison de ${partie.nom}.` : `${partie.nom} a trop pris de coups.`];
@@ -253,12 +265,13 @@ const REACTIONS = {
     if (e.laissee) lignes.push(`Ta pièce « ${S.PIECES[e.laissee].nom} » est restée là-bas. Suis la flèche rose pour la reprendre, sans mourir avant.`);
     lignes.push(`${partie.social === 'bande' ? 'Deux cousins reprennent' : 'Un cousin reprend'} l’aventure, là où tu ${partie.generation > 1 ? 'as pondu' : 'es né'}.`);
     if (e.oubliee) lignes.push(`« ${S.PIECES[e.oubliee].nom} », laissée la fois d’avant, est perdue.`);
-    $('mort-texte').replaceChildren(...paragraphes(lignes));
-    sauver();
-    tMort = 0;
+    ecranMort(lignes);
   },
   fin() { sauver(); Son.jouer('niveau'); tCinema = 0; aller('cinema'); },
 };
+
+function ecranMort(lignes) { $('mort-texte').replaceChildren(...paragraphes(lignes)); sauver(); tMort = 0; }
+function montrerChant(v) { if ($('b-chant').hidden === v) $('b-chant').hidden = !v; }
 
 function conseils() {
   const p = partie;
@@ -273,7 +286,7 @@ function conseils() {
   if (p.temps > 30 && p.bande) conseil('bande', `Ta bande grandit à chaque ponte.${S.arme(monde) ? ' Elle attaque avec toi.' : ' Sans épine, elle ne peut pas se battre.'}`);
   const chant = S.peutChanter(monde);
   if (chant) conseil('evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.');
-  $('b-chant').hidden = !chant;
+  montrerChant(chant);
 }
 
 // ───────────── Affichage du monde ─────────────
@@ -289,7 +302,6 @@ function hud() {
   if (cle !== hudVu) {
     hudVu = cle;
     coeurs(j.pv, j.pvMax);
-    $('contexte').replaceChildren(); $('gestes').hidden = $('region').hidden = true; $('actions').hidden = false; $('b-bond').textContent = 'Bond'; $('b-zap').textContent = 'Zap'; document.body.removeAttribute('data-duel');
     $('adn-n').textContent = p.adn;
     $('bande').hidden = p.social !== 'bande';
     $('bande').innerHTML = Array.from({ length: S.tailleBande(p) }, (_, i) => `<i style="${i < p.bande ? `background:${p.corps.c1}` : ''}"></i>`).join('');
@@ -305,7 +317,6 @@ function hud() {
 const cligne = i => (t * 0.31 + i * 0.37) % 1 < 0.035;
 
 function dessinerMonde() {
-  if (surTerre()) { terre.dessiner(L, H, cam, calme.matches ? 0 : secousse * 7); dessinerManche(); return; }
   const m = monde, j = m.joueur, U = m.U, z = cam.z;
   D.dessinerFond(c, L, H, cam.x, cam.y, z, cam.n, t);
   c.save();
@@ -377,7 +388,6 @@ function dessinerParticules(U) {
   for (const p of particules) {
     c.globalAlpha = Math.min(1, p.t * 2.5); c.fillStyle = p.coul;
     if (p.txt) { c.font = `900 ${U * 0.7}px ui-rounded, system-ui`; c.textAlign = 'center'; c.strokeStyle = D.ENCRE; c.lineWidth = U * 0.16; c.lineJoin = 'round'; c.strokeText(p.txt, p.x, p.y); c.fillText(p.txt, p.x, p.y); }
-    else if (p.geste !== undefined) { c.fillStyle = DT.COUL_GESTES[p.geste]; c.beginPath(); c.arc(p.x, p.y, 0.62, 0, 7); c.fill(); DT.symbole(c, p.geste, p.x, p.y, 0.46); }
     else if (p.onde) { c.strokeStyle = p.coul; c.lineWidth = U * 0.18; c.beginPath(); c.arc(p.x, p.y, p.onde * (1.1 - p.t), 0, 7); c.stroke(); }
     else if (p.coeur) coeur(p.x, p.y, p.r);
     else if (p.anneau) { c.strokeStyle = p.coul; c.lineWidth = U * 0.3 * p.t * 2; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, R = p.anneau * (1 - p.t * 1.2) * (i % 2 ? 1 : 0.88); c.lineTo(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R); } c.stroke(); }
@@ -404,7 +414,7 @@ function fleche(o, coul, icone) {
   const y = H / 2 + dy * k;
   let x = L / 2 + dx * k;
   if (cadreAnnonce && y < cadreAnnonce.y && Math.abs(x - L / 2) < cadreAnnonce.x) x = L / 2 + (dx < 0 ? -1 : 1) * cadreAnnonce.x; // à côté du message affiché
-  if (y > H - 135) x = Math.min(x, L - marges.x - ($('contexte').childElementCount || (!surTerre() && monde.st.electrique) ? 235 : 140)); // à côté des boutons
+  if (y > H - 135) x = Math.min(x, L - marges.x - (monde.st.electrique ? 235 : 140)); // à côté des boutons
   c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = D.ENCRE; c.lineWidth = 3; c.lineJoin = 'round';
   c.beginPath(); c.arc(0, 0, 16, 0.55, Math.PI * 2 - 0.55); c.lineTo(25, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
   icone(x, y);
@@ -418,22 +428,23 @@ const COULEURS2 = ['#2b8f8a', '#3f9d6a', '#7d9a2b', '#e0a93a', '#e0785a', '#c43d
 const NOMS_MOTIFS = { uni: 'Uni', pois: 'Pois', rayures: 'Rayures', taches: 'Taches', masque: 'Masque' };
 
 function scene() {
-  const r = $('ed-zone').getBoundingClientRect();
-  return surTerre() ? { x: r.left + r.width / 2, y: r.top + r.height * 0.42, r: Math.min(r.width * 0.19, r.height * 0.17) }
-    : { x: r.left + r.width / 2, y: r.top + r.height * 0.46, r: Math.min(r.width * 0.24, r.height * 0.21) };
+  const r = $('ed-zone').getBoundingClientRect(), s = { x: r.left + r.width / 2, y: r.top + r.height * 0.46, r: Math.min(r.width * 0.24, r.height * 0.21) };
+  return surTerre() ? { ...s, ...ed.reperes } : s;
 }
 const info = txt => { $('ed-info').textContent = insec(txt); };
+/** La bulle épouse son texte, même sur deux lignes. */
+function epouser(e) { const plage = document.createRange(); e.style.width = ''; plage.selectNodeContents(e); e.style.width = `${Math.ceil(plage.getBoundingClientRect().width) + 1}px`; }
 
 function ouvrirEditeur() {
   sauver();
-  Object.assign(ed, { onglet: 'pieces', choisie: -1, prise: null, carte: null });
+  Object.assign(ed, { onglet: 'pieces', choisie: -1, prise: null, carte: null, vu: JSON.stringify(partie.corps) });
   aller('editeur'); majEditeur();
   info(partie.vus.includes('editeur') ? 'Touche une pièce, ou fais-la glisser sur ta créature.' : 'Fais glisser une pièce sur ta créature. Sa position compte !');
   if (!partie.vus.includes('editeur')) partie.vus.push('editeur');
 }
 $('ed-fin').onclick = () => {
   Son.jouer('trouve'); regles().naitre(monde); hudVu = ''; sauver(); aller('jeu');
-  annoncer(`Génération ${partie.generation} !`, true);
+  annoncer(`Génération ${partie.generation} !`, { fete: true });
 };
 document.querySelectorAll('#onglets button').forEach(b => { b.onclick = () => { ed.onglet = b.dataset.onglet; ed.choisie = -1; Son.jouer('clic'); majEditeur(); if (ed.onglet === 'forme') info('Tire sur les points pour modeler le corps.'); if (ed.onglet === 'couleurs') info('Purement décoratif, donc très important.'); $('ed-liste').scrollTop = 0; }; });
 
@@ -441,11 +452,13 @@ function majEditeur() {
   const p = partie, liste = $('ed-liste'), st = surTerre() ? T.stats(p) : S.stats(p.corps, p.social), libres = S.capacite(p) - p.corps.pieces.length;
   document.querySelectorAll('#onglets button').forEach(b => b.setAttribute('aria-selected', b.dataset.onglet === ed.onglet));
   $('ed-compte').innerHTML = `<i class="helice"></i> <b>${p.adn}</b> ADN<br><b>${libres}</b> place${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}`;
-  const barres = surTerre() ? { Vitesse: (st.vitesse - 0.7) / 0.6, Force: st.force / 4, Cœurs: (st.pvMax - 2) / 8, Esquive: (st.esquive - 0.75) * 1.1 + st.poison * 0.2, Bond: (st.bond - 0.7) / 1.3 + (1.6 - st.recharge) * 0.3, Charme: 0.3 + st.plumes * 0.5 } : { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.33 + (st.morsure || st.epines ? p.bande * 0.04 : 0) + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 2.5) / 8 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 1.3, Agilité: (st.accel - 0.6) / 1.9 };
+  const h = p.terre?.heritage, barres = surTerre() ? { Vitesse: (st.vitesse - 0.7) / 0.6, Force: st.force / 4, Cœurs: (st.pvMax - 2) / 8, Esquive: (st.esquive - 0.75) * 1.1 + st.poison * 0.2, Bond: (st.bond - 0.7) / 1.3 + (1.6 - st.recharge) * 0.3, Charme: 0.3 + st.plumes * 0.35 + (h === 'paisible') * 0.25, Carrure: 0.2 + st.panache * 1.3 + (p.social === 'solo') * 0.15 + (h === 'chasseur') * 0.15 }
+    : { Vitesse: (st.vitesse - 0.6) / 1, Attaque: st.morsure * 0.33 + (st.morsure || st.epines ? p.bande * 0.04 : 0) + st.epines * 0.15 + st.electrique * 0.2 + st.poison * 0.15, Défense: (st.pvMax - 2.5) / 8 + st.epines * 0.06, Vue: (st.vue - 0.5) / 0.8 + st.alerte * 0.25, Bond: (st.bond - 0.7) / 1.3, Agilité: (st.accel - 0.6) / 1.9 };
   $('ed-stats').innerHTML = Object.entries(barres).map(([n, v]) => `<div>${n}<i style="--k:${Math.max(0.04, Math.min(1, v))}"></i></div>`).join('');
   const manque = !p.corps.pieces.some(q => S.estBouche(q.id)) ? 'Il faut une bouche' : surTerre() && !p.corps.pieces.some(q => S.estPatte(q.id)) ? 'Il faut des pattes' : '';
   $('ed-fin').disabled = !!manque; $('ed-fin').textContent = manque || 'C’est prêt !';
-  $('ed-oter').hidden = ed.choisie < 0;
+  $('ed-oter').hidden = ed.choisie < 0; $('ed-allure').hidden = !(surTerre() && S.STYLES[p.corps.pieces[ed.choisie]?.id]);
+  const corps = JSON.stringify(p.corps); if (surTerre() && corps !== ed.vu) { ed.vu = corps; terre.habiller(); }
 
   if (ed.onglet === 'pieces') {
     const defil = liste.scrollTop;
@@ -457,8 +470,8 @@ function majEditeur() {
     }));
     liste.scrollTop = defil;
   } else if (ed.onglet === 'forme') {
-    const b = Object.assign(document.createElement('button'), { className: 'doux', textContent: 'Remettre rond' });
-    b.onclick = () => { p.corps.forme = [1, 1, 1, 1, 1]; Son.jouer('pose'); };
+    const b = Object.assign(document.createElement('button'), { className: 'doux', textContent: surTerre() ? 'Forme de départ' : 'Remettre rond' });
+    b.onclick = () => { p.corps.forme = Array(surTerre() ? 6 : 5).fill(1); Son.jouer('pose'); majEditeur(); };
     liste.replaceChildren(Object.assign(document.createElement('h3'), { textContent: 'Tire sur les points autour du corps. La forme est gratuite et ne change pas tes capacités.' }), b);
   } else {
     const bloc = (titre, classe, choix, cle, peindre) => {
@@ -487,9 +500,8 @@ function cartePiece(id, q) {
     b.onclick = () => info('Cherche les coquilles dorées, ou bats une espèce qui porte cette pièce.');
     return b;
   }
-  const k = document.createElement('canvas'); k.width = 156; k.height = 138;
-  if (surTerre()) DT.vignette(k.getContext('2d'), id, 78, 70, 50, partie.corps.c1, partie.corps.c2);
-  else D.vignette(k.getContext('2d'), id, 78, S.estOeil(id) ? 76 : id === 'flagelle' ? 84 : 96, id === 'flagelle' ? 62 : 88, partie.corps.c1, partie.corps.c2);
+  let k = surTerre() ? terre.outils.vignette(S.P2(id)) : null;
+  if (!k) { k = Object.assign(document.createElement('canvas'), { width: 156, height: 138 }); D.vignette(k.getContext('2d'), id, 78, S.estOeil(id) ? 76 : id === 'flagelle' ? 84 : 96, id === 'flagelle' ? 62 : 88, partie.corps.c1, partie.corps.c2); }
   const prix = document.createElement('small'); prix.innerHTML = `<i class="helice"></i> ${S.prix(partie, id)}`;
   b.append(k, q.nom, prix);
   if (partie.adn < S.prix(partie, id) || partie.corps.pieces.length >= S.capacite(partie)) b.classList.add('cher');
@@ -498,20 +510,19 @@ function cartePiece(id, q) {
   return b;
 }
 
-/** Angle autorisé pour une pièce : sur terre, les pattes restent dessous et la bouche devant. */
-function permis(id, a) {
-  const [min, max] = !surTerre() ? [0, Math.PI] : S.estPatte(id) ? [0.6, 2.5] : S.estBouche(id) ? [-0.5, 0.8] : [-Math.PI, Math.PI];
-  return Math.max(min, Math.min(max, a));
+const borne = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Place autorisée sur la terre ferme : les pattes dessous, la bouche au bout du museau, les yeux sur la tête. */
+function poserEn(q, u, v) {
+  if (S.estBouche(q.id)) return; if (S.estPatte(q.id)) { q.u = borne(u, 0.3, 3.8); q.v = 1; } else if (S.estOeil(q.id)) { q.u = borne(u, 4.3, 5.9); q.v = borne(v, -0.9, 0.7); } else { q.u = borne(u, -0.4, 6.4); q.v = borne(v, -1.1, 1.1); }
 }
 function ajouter(id) {
-  const q = S.pieces(partie)[id], p = partie, prix = S.prix(p, id);
+  const q = S.pieces(partie)[id], p = partie, prix = S.prix(p, id), genre = S.estOeil(id) ? S.estOeil : S.estPatte(id) ? S.estPatte : i => !S.estOeil(i) && !S.estPatte(i);
   if (p.corps.pieces.length >= S.capacite(p)) { Son.jouer('bloque'); info('Plus de place : retire une pièce, ou grandis.'); return false; }
   if (p.adn < prix) { Son.jouer('bloque'); info(`Il te manque ${prix - p.adn} ADN.`); return false; }
-  let a = q.a;
-  const pris = a => p.corps.pieces.some(o => S.estOeil(o.id) === S.estOeil(id) && Math.abs((surTerre() ? o.a : S.angleReel(o)) - a) < 0.32);
-  for (const d of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8]) if (permis(id, q.a + d) === q.a + d && !pris(q.a + d)) { a = q.a + d; break; }
-  p.adn -= prix;
-  p.corps.pieces.push({ id, a, r: 0.55 });
+  let neuve = null;
+  if (surTerre()) for (const d of [0, 0.9, -0.9, 0.5, -0.5, 1.4, -1.4, 1.9]) { const n = S.P2(id); poserEn(n, n.u + d, n.v); neuve ??= n; if (!p.corps.pieces.some(o => genre(o.id) && !S.estBouche(o.id) && Math.hypot(o.u - n.u, (o.v - n.v) * 0.8) < 0.4)) { neuve = n; break; } }
+  else { let a = q.a; for (const d of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8]) { const n = q.a + d; if (n >= 0 && n <= Math.PI && !p.corps.pieces.some(o => S.estOeil(o.id) === S.estOeil(id) && Math.abs(S.angleReel(o) - n) < 0.32)) { a = n; break; } } neuve = { id, a, r: 0.55 }; }
+  p.adn -= prix; p.corps.pieces.push(neuve);
   ed.choisie = p.corps.pieces.length - 1;
   info(`${q.nom} : ${q.txt.toLowerCase()}.`);
   return true;
@@ -522,16 +533,18 @@ function oter(i) {
   Son.jouer('ote'); info(`${S.pieces(partie)[q.id].nom} retirée : ADN remboursé.`); majEditeur();
 }
 $('ed-oter').onclick = () => { if (ed.choisie >= 0) oter(ed.choisie); };
+$('ed-allure').onclick = () => { const q = partie.corps.pieces[ed.choisie], l = S.STYLES[q?.id]; if (!l) return; q.s = l[(l.indexOf(q.s) + 1) % l.length]; Son.jouer('pose'); majEditeur(); };
 
-const poignees = s => [0, 1, 2, 3, 4].flatMap(i => (i % 4 ? [1, -1] : [1]).map(k => {
-  const a = (surTerre() ? 0 : HAUT) + k * i * Math.PI / 4, R = s.r * partie.corps.forme[i] + s.r * 0.32;
-  return { i, x: s.x + Math.cos(a) * R, y: s.y + Math.sin(a) * R };
-}));
+const SUR_TERRE = [[6, 1, 0], [5, 0, -1], [3, 0.8, 0.6], [2, -0.3, 1], [0, -1, 0], [4, -1, -0.2]]; // réglage de forme → point du dos, et côté où le tirer
+const poignees = s => (surTerre() ? SUR_TERRE.map(([k, dx, dy], i) => { const q = s.dos[k]; return { i, x: q.x + dx * q.r, y: q.y + dy * q.r, cx: q.x, cy: q.y }; }) : [0, 1, 2, 3, 4].flatMap(i => (i % 4 ? [1, -1] : [1]).map(k => {
+  const a = HAUT + k * i * Math.PI / 4, R = s.r * partie.corps.forme[i] + s.r * 0.32;
+  return { i, x: s.x + Math.cos(a) * R, y: s.y + Math.sin(a) * R, cx: s.x, cy: s.y };
+})));
 
-const reperes = s => (surTerre() ? DT.reperes(partie.corps, s.x, s.y, s.r) : D.reperes(partie.corps, s.x, s.y, s.r, HAUT));
+const reperes = s => (surTerre() ? s.pieces : D.reperes(partie.corps, s.x, s.y, s.r, HAUT));
 function edAppui(e) {
   const s = scene(), proche = (l, max) => l.map(q => ({ ...q, d: Math.hypot(q.x - e.clientX, q.y - e.clientY) })).filter(q => q.d < max).sort((a, b) => a.d - b.d)[0];
-  if (ed.onglet === 'forme') { const q = proche(poignees(s), 40); if (q) ed.prise = { poignee: q.i }; return; }
+  if (ed.onglet === 'forme') { const q = proche(poignees(s), 40); if (q) ed.prise = { poignee: q.i, cx: q.cx, cy: q.cy, f: partie.corps.forme[q.i], d: Math.max(8, Math.hypot(e.clientX - q.cx, e.clientY - q.cy)) }; return; }
   const q = proche(reperes(s), Math.max(28, s.r * 0.45));
   ed.choisie = q ? q.i : -1;
   if (q) {
@@ -550,49 +563,36 @@ function edBouge(e) {
     ed.prise = { piece: partie.corps.pieces.length - 1 };
   }
   if (!ed.prise) return;
-  const s = scene(), dx = e.clientX - s.x, dy = e.clientY - s.y, d = Math.hypot(dx, dy), a = surTerre() ? Math.atan2(dy, dx) : Math.abs(S.ecartAngle(Math.atan2(dy, dx) - HAUT));
-  if (ed.prise.poignee !== undefined) { partie.corps.forme[ed.prise.poignee] = Math.max(0.7, Math.min(1.4, (d - s.r * 0.32) / s.r)); return; }
-  const q = partie.corps.pieces[ed.prise.piece], bord = s.r * S.rayonForme(partie.corps.forme, a);
-  q.a = permis(q.id, a); q.r = Math.max(0.2, Math.min(0.85, d / bord));
-  ed.prise.dehors = d > s.r * (surTerre() ? 2.6 : 2.1); ed.prise.x = e.clientX; ed.prise.y = e.clientY;
+  const s = scene(), dx = e.clientX - s.x, dy = e.clientY - s.y, d = Math.hypot(dx, dy), sol = surTerre(), P = ed.prise;
+  if (P.poignee !== undefined) { partie.corps.forme[P.poignee] = borne(sol ? P.f * Math.hypot(e.clientX - P.cx, e.clientY - P.cy) / P.d : (d - s.r * 0.32) / s.r, 0.7, 1.4); ed.brouillon = sol; return; }
+  const q = partie.corps.pieces[P.piece], avant = P.dehors; P.x = e.clientX; P.y = e.clientY;
+  if (sol) { const ou = s.place(P.x, P.y); P.dehors = ou.d > (S.estPatte(q.id) ? 125 : 62); if (!P.dehors) { poserEn(q, ou.u, ou.v); terre.glisser(P.piece); } ed.brouillon ||= P.dehors !== avant || q.id === 'carapace'; return; }
+  const a = Math.abs(S.ecartAngle(Math.atan2(dy, dx) - HAUT)), bord = s.r * S.rayonForme(partie.corps.forme, a);
+  q.a = borne(a, 0, Math.PI); q.r = borne(d / bord, 0.2, 0.85); P.dehors = d > s.r * 2.1;
 }
 function edLache(annule) {
   ed.carte = null;
   if (annule && ed.glisse) ed.glisse = false;
   setTimeout(() => { ed.glisse = false; }, 60);
   const q = ed.prise;
-  ed.prise = null;
-  if (!q || q.poignee !== undefined) return;
+  ed.prise = null; ed.vu = ''; // fini de tirer : la créature est repeinte avec soin
+  if (!q) return; if (q.poignee !== undefined) { majEditeur(); return; }
   if (q.dehors) oter(q.piece); else { Son.jouer('pose'); majEditeur(); }
 }
 
-function dessinerEditeur() {
-  const s = scene(), dehors = ed.prise?.dehors, sol = s.y + DT.hauteur(partie.corps) * s.r;
-  if (surTerre()) {
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8fdcf2'); g.addColorStop(0.62, '#e9f7d0'); g.addColorStop(0.621, '#93d47a'); g.addColorStop(1, '#5fb562');
-    c.fillStyle = g; c.fillRect(0, 0, L, H);
-  } else D.dessinerFond(c, L, H, 0, t * 12, 1, partie.niveau, t);
-  D.halo(c, s.x, s.y, s.r * 3.2, surTerre() ? 0.55 : 0.3);
-  if (surTerre()) {
-    c.fillStyle = 'rgba(29,60,50,.25)'; D.ovale(c, s.x, sol, s.r * 1.3, s.r * 0.28); c.fill();
-    DT.dessinerProfil(c, partie.corps, s.x, sol, s.r, t * 0.8, { sens: 1, humeur: 'normal', regard: ed.prise?.x ? { x: ed.prise.x - s.x, y: ed.prise.y - s.y } : { x: 0.8, y: Math.sin(t * 0.7) * 0.5 }, cligne: cligne(2), efface: dehors ? ed.prise.piece : -1 });
-  } else D.dessinerBete(c, partie.corps, s.x, s.y, s.r, t * 0.8, { dir: HAUT, humeur: 'normal', regard: ed.prise?.x ? { x: ed.prise.x - s.x, y: ed.prise.y - s.y } : { x: Math.sin(t * 0.7) * 0.6, y: -0.6 }, cligne: cligne(2), efface: dehors ? ed.prise.piece : -1 });
+function dessinerEditeur(dt) {
+  const s = scene(), dehors = ed.prise?.dehors, regard = ed.prise?.x ? { x: ed.prise.x - s.x, y: ed.prise.y - s.y } : null;
+  if (surTerre()) { if (ed.brouillon) { ed.brouillon = false; terre.habiller(true, dehors ? ed.prise.piece : -1); } ed.reperes = terre.editer(dt, $('ed-zone').getBoundingClientRect(), regard); Object.assign(s, ed.reperes); }
+  else {
+    D.dessinerFond(c, L, H, 0, t * 12, 1, partie.niveau, t); D.halo(c, s.x, s.y, s.r * 3.2, 0.3);
+    D.dessinerBete(c, partie.corps, s.x, s.y, s.r, t * 0.8, { dir: HAUT, humeur: 'normal', regard: regard ?? { x: Math.sin(t * 0.7) * 0.6, y: -0.6 }, cligne: cligne(2), efface: dehors ? ed.prise.piece : -1 });
+  }
   if (ed.onglet === 'forme') for (const q of poignees(s)) { c.beginPath(); c.arc(q.x, q.y, 10, 0, 7); c.fillStyle = '#ffd257'; c.fill(); c.lineWidth = 3; c.strokeStyle = D.ENCRE; c.stroke(); }
-  else if (ed.choisie >= 0) for (const q of reperes(s)) if (q.i === ed.choisie) { c.setLineDash([5, 5]); c.lineDashOffset = -t * 12; c.beginPath(); c.arc(q.x, q.y, s.r * 0.4, 0, 7); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); c.setLineDash([]); }
-  if (dehors) { c.font = '800 15px ui-rounded, system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('Lâche pour retirer', ed.prise.x, ed.prise.y - 34); }
+  else if (ed.choisie >= 0 && !dehors) for (const q of reperes(s)) if (q.i === ed.choisie) { c.setLineDash([5, 5]); c.lineDashOffset = -t * 12; c.beginPath(); c.arc(q.x, q.y, s.r * 0.4, 0, 7); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); c.setLineDash([]); }
+  if (dehors) { const { x, y, piece } = ed.prise; if (surTerre()) c.drawImage(terre.outils.vignette(partie.corps.pieces[piece]), x - 34, y - 34, 68, 68); c.font = '800 15px ui-rounded, system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = D.ENCRE; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeText('Lâche pour retirer', x, y - 44); c.fillText('Lâche pour retirer', x, y - 44); }
 }
 
 // ───────────── Fin de la phase ─────────────
-function ecranRegion() {
-  const p = partie, allie = p.terre.issue === 'allie', min = Math.max(1, Math.round(p.terre.temps / 60)), n = p.generation;
-  $('fin-titre').textContent = insec(allie ? `La ${T.REGION} est ton alliée !` : `La ${T.REGION} est à toi !`);
-  $('fin-texte').replaceChildren(...paragraphes([
-    allie ? `Le Grand Toupi danse avec ${p.nom}. Son peuple te viendra en aide plus tard.` : `Le Grand Toupi s’incline devant ${p.nom}. Son peuple te craint, désormais.`,
-    `${min} minute${min > 1 ? 's' : ''} sur la terre ferme, ${n} génération${n > 1 ? 's' : ''}, ${p.morts} mort${p.morts > 1 ? 's' : ''} depuis le début.`,
-    'Les trois autres régions arrivent bientôt : ta partie continuera d’ici.']));
-  $('b-suite').textContent = 'Explorer encore';
-  aller('fin');
-}
 function ecranFin() {
   const p = partie, h = S.HERITAGE[S.styleDominant(p)], kills = Object.values(p.tues).reduce((a, b) => a + b, 0), min = Math.max(1, Math.round(p.temps / 60));
   $('fin-titre').textContent = `${p.nom} sort de l’eau !`;
@@ -604,19 +604,25 @@ function ecranFin() {
   aller('fin');
 }
 
+// ───────────── La terre ferme a son propre écran ─────────────
+const terre = ecranTerre({
+  $, c, toile, marges, insec, aller, sauver, exporter, annoncer, taire, conseil, coeurs, ouvrirEditeur, ecranMort, montrerChant,
+  get monde() { return monde; }, set monde(m) { monde = m; }, get partie() { return partie; }, get t() { return t; },
+  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, sansJoy: () => { joy = null; },
+  impossible: () => { alert('Ce téléphone ne sait pas afficher la terre ferme. Essaie avec un navigateur plus récent : ta partie est gardée.'); monde = null; aller('titre'); },
+});
+
 // ───────────── Boucle ─────────────
-const marges = { x: 0 };
 function taille() {
   const d = Math.min(2, devicePixelRatio || 1);
   L = innerWidth; H = innerHeight;
   toile.width = L * d; toile.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
-  marges.x = Math.max(0, parseFloat(getComputedStyle($('hautgauche')).left) - 12) || 0;
+  marges.x = Math.max(0, parseFloat(getComputedStyle($('hautgauche')).left) - 12) || 0; terre.taille(L, H);
 }
 addEventListener('resize', () => { taille(); setTimeout(taille, 300); }); taille(); // iOS annonce parfois la bonne taille en retard
 debout.addEventListener('change', () => { if (debout.matches && etat === 'jeu') aller('pause'); });
 
 function avancerJeu(dt) {
-  bondVoulu -= dt; zapVoulu -= dt; chantVoulu -= dt;
   const sol = surTerre(), e = sol ? terre.entree(entree()) : entree();
   regles().pas(monde, dt, e);
   if (monde.joueur.tCharge || monde.duel) bondVoulu = 0;
@@ -635,24 +641,24 @@ function image(maintenant) {
   avant = maintenant; t += dt;
   if (debout.matches) return;
   if (etat === 'jeu') {
-    const n = Math.ceil(dt / 0.018);
-    for (let i = 0; i < n && etat === 'jeu'; i++) avancerJeu(dt / n);
-    particulesAvancent(dt);
-    if (monde.danse && Math.random() < dt * 12) particules.push({ x: monde.centre.x + (Math.random() - 0.5) * 3 * monde.U, y: surTerre() ? monde.centre.y * DT.K - 2 : monde.centre.y, vx: 0, vy: -3 * monde.U, coeur: true, r: monde.U * (0.2 + Math.random() * 0.2), coul: '#ff6f9d', t: 1.1 });
-    secousse = Math.max(0, secousse - dt * 4);
+    const sol = surTerre(), d = sol ? terre.rythme(dt) : dt, n = Math.ceil(d / 0.018); bondVoulu -= dt; zapVoulu -= dt; chantVoulu -= dt;
+    for (let i = 0; i < n && etat === 'jeu'; i++) avancerJeu(d / n);
     if (expression && (expression[1] -= dt) <= 0) expression = null;
-    const j = monde.joueur, k = 1 - Math.exp(-5 * dt), kz = 1 - Math.exp(-1.8 * dt);
-    if (surTerre()) terre.camera(cam, dt, L, H);
-    else {
+    if ((tSauve += dt) > 8) { tSauve = 0; sauver(); }
+    if (monde?.mort && (tMort += dt) > 1.1) aller('mort');
+    if (!sol) {
+      particulesAvancent(dt);
+      if (monde.danse && Math.random() < dt * 12) particules.push({ x: monde.centre.x + (Math.random() - 0.5) * 3 * monde.U, y: monde.centre.y, vx: 0, vy: -3 * monde.U, coeur: true, r: monde.U * (0.2 + Math.random() * 0.2), coul: '#ff6f9d', t: 1.1 });
+      secousse = Math.max(0, secousse - dt * 4);
+      const j = monde.joueur, k = 1 - Math.exp(-5 * dt), kz = 1 - Math.exp(-1.8 * dt);
       cam.x += (j.x + j.vx * 0.12 - cam.x) * k; cam.y += (j.y + j.vy * 0.12 - cam.y) * k;
       cam.z += (zoomVoulu() - cam.z) * kz; cam.n += (partie.niveau - cam.n) * kz;
     }
-    if ((tSauve += dt) > 8) { tSauve = 0; sauver(); }
-    if (monde.mort && (tMort += dt) > 1.1) aller('mort');
-    if (etat === 'jeu') { if (surTerre()) { terre.conseils(); terre.hud(); } else { conseils(); hud(); } defiler(); }
+    if (etat === 'jeu') { if (sol) { terre.conseils(); terre.hud(); } else { conseils(); hud(); } defiler(); }
   }
-  if (etat === 'jeu' || etat === 'pause' || etat === 'mort' || (etat === 'fin' && surTerre())) dessinerMonde();
-  else if (etat === 'editeur') dessinerEditeur();
+  if (surTerre() && ['jeu', 'pause', 'mort', 'panneau', 'nuit'].includes(etat)) { terre.dessiner(dt, etat === 'jeu'); dessinerManche(); }
+  else if (etat === 'jeu' || etat === 'pause' || etat === 'mort') dessinerMonde();
+  else if (etat === 'editeur') dessinerEditeur(dt);
   else if (etat === 'cinema') { tCinema += dt; D.dessinerBond(c, L, H, partie.corps, tCinema / 4, t); if (tCinema > 4.2) ecranFin(); }
   else if (etat === 'fin') D.dessinerBond(c, L, H, partie.corps, 2, t);
   else {
@@ -665,13 +671,6 @@ function image(maintenant) {
   }
 }
 const titreCorps = { ...S.nouvellePartie('', 'viande').corps, pieces: [{ id: 'ventouse', a: 0, r: 0.5 }, { id: 'grandsyeux', a: 0.62, r: 0.55 }, { id: 'flagelle', a: Math.PI, r: 1 }, { id: 'cils', a: 1.9, r: 1 }, { id: 'carapace', a: 2.6, r: 1 }] };
-const terre = ecranTerre({
-  $, c, eclat, texte, annoncer, conseil, sauver, coeur, coeurs, fleche, vu, ouvrirEditeur, particules: dessinerParticules,
-  get monde() { return monde; }, get partie() { return partie; }, get t() { return t; }, get expression() { return expression?.[0]; },
-  particule: p => particules.push(p), secouer: n => { secousse = n; }, humeur: (h, s) => { expression = [h, s]; }, sansJoy: () => { joy = null; }, taire: () => { finAnnonce = 0; },
-  fete: () => { const j = monde.joueur; for (const k of ['#ffd257', '#ff7a6b', '#7fe07a', '#8fd8ff']) eclat(j.x, j.y * DT.K - 1.5, k, 9, 8, 0.14); },
-  ecranMort: l => { $('mort-texte').replaceChildren(...paragraphes(l)); sauver(); tMort = 0; }, finRegion: () => { if (partie?.terre?.issue && etat === 'jeu') ecranRegion(); },
-});
 aller('titre');
 requestAnimationFrame(image);
 

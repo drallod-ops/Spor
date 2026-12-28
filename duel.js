@@ -214,7 +214,7 @@ const SIGNES = {
 
 /** Fait avancer le face-à-face. Renvoie l'issue quand tout est dit : ami, soumis, aterre, perdu, fuir, paix, lasse, ennui. */
 export function pasDuel(m, dt, e) {
-  const d = m.duel, { joueur: j } = m, b = d.b, k = 1 - Math.exp(-7 * dt), ecart = (j.r * 1.05 + b.r) * 1.12 + 0.55;
+  const d = m.duel, { joueur: j } = m, b = d.b, k = 1 - Math.exp(-7 * dt), ecart = j.r + b.r * 2.1;
   j.x += (d.centre.x - ecart / 2 - j.x) * k; b.x += (d.centre.x + ecart / 2 - b.x) * k; j.y += (d.centre.y - j.y) * k; b.y += (d.centre.y - b.y) * k;
   d.t += dt; d.tFrappe = Math.max(0, d.tFrappe - dt); for (const o of [j, b]) { o.tMal = Math.max(0, (o.tMal ?? 0) - dt); o.bouche = Math.max(0, (o.bouche ?? 0) - dt * 3); }
   d.gx = e.geste?.x ?? 0; d.gy = e.geste?.y ?? 0;

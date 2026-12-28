@@ -5,6 +5,7 @@ import { CORPS, corpsJoueur } from './especes.js';
 import { L as LT, H as HT, NATURE, ORDRE, REGIONS } from './regions.js';
 import { HUMEUR_CLAN, SEUIL_AMI, SEUIL_CRAINTE, attitude } from './social.js';
 import { acteur, animer, imagePiece } from './betes.js';
+import { zoneDe } from './duel.js';
 import { creerScene } from './scene.js';
 import { des, ENCRE } from './dessin.js';
 import { surFace } from './face.js';
@@ -36,7 +37,7 @@ export function ecranTerre(o) {
     const p = o.partie, R = m.R, qui = m.final ? [...ORDRE.map(r => REGIONS[r].chef), 'toupi', 'commere'] : [R.clan, R.chef, ...R.proies, R.rodeur, R.voleur, R.garde, 'commere'], signature = `${m.region}|${p.terre.graine}|${qui.length}`;
     for (const r of ORDRE) S.portraits(REGIONS[r].clan, CORPS[REGIONS[r].clan], r, r === m.region ? ['normal', 'content', 'mefiant', 'colere', 'peur'] : [VISAGE[attitude(T.peuple(m, REGIONS[r].clan))]]);
     S.portraits(R.chef, CORPS[R.chef], m.region, ['normal', 'content', 'peur']); S.portraits('commere', CORPS.commere, 'prairie', ['content', 'rire']);
-    S.preparer(m.region, m.terrain, Object.fromEntries([['joueur', corpsJoueur(p.corps)], ...qui.map(e => [e, CORPS[e]])])); peint = signature;
+    if (peint === signature) habiller(); else S.preparer(m.region, m.terrain, Object.fromEntries([['joueur', corpsJoueur(p.corps)], ...qui.map(e => [e, CORPS[e]])])); peint = signature; // rien n'a bougé : seul le joueur est repeint
   }
   /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ou de voyager. */
   async function entrer(nouvelles = null) {
@@ -49,11 +50,17 @@ export function ecranTerre(o) {
     Son.ambiance(p.terre.niveau, p.terre.region); o.sauver(); lever();
     if (nouvelles) P.matin(nouvelles); else o.aller('jeu');
   }
-  function remise() { hudVu = {}; mots.length = secoues.length = 0; Object.assign(voulu, VIDE); gel = null; doigt.id = pouce.id = null; doigt.x = doigt.y = 0; ralenti = secousse = 0; $('contexte').replaceChildren(); $('choix').hidden = true; delete document.body.dataset.duel; }
+  /** Le joueur a changé de corps : il faut le repeindre. brouillon = vite fait, pendant qu'on modèle ; sauf = pièce tenue hors du corps. */
+  function habiller(brouillon = false, sauf = -1) { const k = corpsJoueur(o.partie.corps); S.habiller('joueur', { ...k, fin: !brouillon, pieces: k.pieces.filter((_, i) => i !== sauf) }); }
+  /** Une pièce a glissé le long du corps : on la déplace sans tout repeindre. */
+  function glisser(i) { const M = S.squelette('joueur'), q = o.partie.corps.pieces[i], p = M.corps.pieces[i]; if (!p) return; if (q.u !== undefined && p.u !== undefined) { p.u = q.u; p.v = q.v; } S.reposer('joueur'); }
+  /** De retour à la tanière après une mort. */
+  function reprendre() { remise(); habiller(); camera(o.monde, 0); }
+  function remise() { hudVu = {}; mots.length = secoues.length = 0; Object.assign(voulu, VIDE); gel = null; lacherTout(); ralenti = secousse = 0; $('contexte').replaceChildren(); $('choix').hidden = true; delete document.body.dataset.duel; }
 
   function taille(l, h) {
     L = l; H = h; finesse ||= min(2.5, max(1.5, devicePixelRatio || 1)); S?.taille(l, h, finesse);
-    const r = $('actions').getBoundingClientRect(); if (r.height) bas = max(10, h - r.bottom);
+    bas = parseFloat(getComputedStyle($('actions')).bottom) || 12;
   }
   /** Si l'appareil peine, on baisse un peu la netteté plutôt que la fluidité. */
   function mesurer(dt) { images++; lenteur += dt; if (images < 90) return; if (lenteur / images > 0.0195 && finesse > 1.3) { finesse = max(1.25, finesse - 0.35); S.taille(L, H, finesse); } images = lenteur = 0; }
@@ -62,7 +69,7 @@ export function ecranTerre(o) {
 
   function camera(m, dt) {
     const j = m.joueur, d = m.duel, k = v => (dt ? 1 - Math.exp(-v * dt) : 1), face = d?.b ?? (m.choix?.type === 'aterre' ? m.choix.b : null); let b;
-    if (face) { const x = d ? d.centre : { x: (j.x + face.x) / 2, y: (j.y + face.y) / 2 }, gros = max(1, (face.r + j.r * 1.05) / 2.3); b = { x: x.x, y: x.y, s: H * 0.236 / gros, hz: H * 0.19, d: 9 }; b.h = H * 0.475 / b.s; }
+    if (face) { const x = d ? d.centre : { x: (j.x + face.x) / 2, y: (j.y + face.y) / 2 }, gros = max(1, (face.r + j.r * 1.05) / 2.3); b = { x: x.x, y: x.y, s: H * 0.212 / gros, hz: H * 0.19, d: 9 }; b.h = H * 0.485 / b.s; }
     else {
       const pres = m.prise || m.danse || m.choix, s = pres ? H * 0.15 : max(H * 0.0975, L * 0.04) / m.st.vue;
       b = { x: j.x + j.vx * (m.prise ? 0.32 : 0.24) + (m.prise ? 0 : j.sens * 0.7), y: j.y + j.vy * 0.12, s, hz: H * 0.2, d: pres ? 11 : 14, h: H * 0.47 / s };
@@ -74,7 +81,6 @@ export function ecranTerre(o) {
 
   // ───────────── Donner vie aux bêtes ─────────────
 
-  const REPOS = { x: 0, y: 0 };
   /** Ce que montre une bête : visage, posture, gestes. */
   function posture(m, b) {
     const j = m.joueur, d = m.duel, moi = b === j, e = { vx: b.vx, vy: b.vy, sens: b.sens, r: b.r, humeur: 'normal', regard: { x: b.sens, y: 0 }, px: 0, py: 0, saut: 0, geste: b.geste, bouche: b.bouche ?? 0, dx: 0 };
@@ -139,7 +145,7 @@ export function ecranTerre(o) {
     const e = posture(m, b); q.x = b.x + e.dx; q.y = b.y + (b === m.joueur && m.prise ? 0.05 : 0); q.r = b.r; q.aura = e.aura; q.force = (b.tMal ?? 0) > 0.18 ? 0.75 : 0; q.eclair = '#ffffff'; q.alpha = 1;
     if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
     else if (b.role === 'chasseur' && !b.cible && !b.emo && m.terrain.sol(b.x, b.y) === 'haute' && m.duel?.b !== b) q.alpha = m.st.oreilles ? 0.85 : 0.3; // tapi dans l'herbe : il faut de bonnes oreilles
-    if (m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.4 && abs(b.x - m.duel.centre.x) < 4) q.alpha = 0.35;
+    q.voile = (q.voile ?? 0) + (+!!(m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.3) - (q.voile ?? 0)) * min(1, dt * 9); q.alpha *= 1 - q.voile; // en face-à-face, personne ne passe devant
     animer(q.a, M, e, dt); return q;
   }
 
@@ -161,10 +167,10 @@ export function ecranTerre(o) {
     const moi = vivant(m, j, dt); betes.push(moi);
     if (j.porte && !m.duel && !m.mort) { const M = S.squelette('joueur'), [bx, by] = M.dos[6]; objets.push({ g: j.porte.g, x: j.x + (bx + 0.1) * j.r * moi.a.sens, y: j.y + 0.08, z: max(0, (M.sol - by + moi.a.py * 0.25 + moi.a.saut) * j.r - 0.42), k: 0.5, devant: 0.1 }); }
     if (visible(T0, 5) && !m.final) objets.push({ g: 'taniere', x: T0.x, y: T0.y - 1, k: 0.82, l: 3.4 });
-    for (const f of m.objets) if (visible(f)) objets.push({ g: f.g, x: f.x, y: f.y, z: f.h, k: f.g === 'gibier' ? 0.6 : 0.56, lueur: f.vole || f.g === 'perle' || f.g === 'coquille' ? '#ffe07a' : undefined });
+    for (const f of m.objets) if (visible(f) && !(m.duel && f.y > m.duel.centre.y + 0.3)) objets.push({ g: f.g, x: f.x, y: f.y, z: f.h, k: f.g === 'gibier' ? 0.6 : 0.56, lueur: f.vole || f.g === 'perle' || f.g === 'coquille' ? '#ffe07a' : undefined });
     for (const k of m.carcasses) if (visible(k)) objets.push({ g: 'gibier', x: k.x, y: k.y, k: 0.55 + 0.5 * k.r * (0.45 + 0.55 * k.reste / k.max), l: 1.6 });
     if (m.capsule && visible(m.capsule)) objets.push({ g: 'coquille', x: m.capsule.x, y: m.capsule.y, z: 0.1 + 0.08 * sin(o.t * 2), k: 0.85, lueur: '#ffe07a' });
-    if (p.perdue && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, k: 0.01, lueur: '#ff8fc0' });
+    if (p.perdue && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, alpha: 0, lueur: '#ff8fc0' });
     // Les fruits se voient dans l'arbre, les baies sur le buisson : on sait où aller
     for (const a of m.terrain.arbres) if (a.n > 0 && visible(a, 6)) { const g = S.decor(a.e.t), h = g.h * a.e.k, w = g.l * a.e.k; for (let i = 0; i < a.n; i++) { const u = des(a.x, i, 3) - 0.5, v = des(a.y, i, 7); objets.push({ g: m.R.fruits[i % m.R.fruits.length], x: a.e.x + u * w * 0.62, y: a.e.y + 0.03, z: h * (0.42 + 0.26 * v), k: a.geant ? 0.62 : 0.46, a: sin(o.t * 1.5 + i) * 0.12, l: 0.01 }); } }
     if (m.st.plantes) for (const a of m.terrain.buissons) if (a.n > 0 && visible(a)) for (let i = 0; i < a.n; i++) objets.push({ g: 'baies', x: a.e.x + (des(a.x, i, 1) - 0.5) * 1.5, y: a.e.y + 0.05, z: 0.18 + des(a.y, i, 2) * 0.62, k: 0.34, l: 0.01 });
@@ -190,7 +196,7 @@ export function ecranTerre(o) {
     if (!q) return; const j = m.joueur, [X, Y, s, d] = S.vue(q.x, q.y, 1), dedans = d > 3 && X > 40 && X < L - 40 && Y > 30 && Y < H - 24;
     if (dedans) { if (fort && dist(q, j) > 3.4) { const h = (S.squelette(cle(q))?.haut ?? 1.2) * (q.r > 3 ? 1.6 : q.r ?? 1), y = max(96, S.vue(q.x, q.y, h + 1.1)[1] - 12) + sin(o.t * 5) * 4; c.globalAlpha = 0.95; c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X - 10, y - 12); c.lineTo(X + 10, y - 12); c.lineTo(X, y + 2); c.closePath(); c.stroke(); c.fill(); c.globalAlpha = 1; } return; }
     const a = Math.atan2((q.y - j.y) * 0.62, q.x - j.x), rx = L / 2 - o.marges.x - 34, haut = 66, by = H - 40, cy = (haut + by) / 2, k = min(rx / abs(cos(a) || 1e-6), (by - haut) / 2 / abs(sin(a) || 1e-6)); let x = L / 2 + cos(a) * k, y = cy + sin(a) * k;
-    if (y > H - 150 && x > L - 270) { y = H - 160; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
+    const bouton = $('b-chant').hidden ? 150 : 210; if (y > H - bouton && x > L - 270) { y = H - bouton - 10; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
     if (x < L * 0.4 && y > H - 90) y = H - 90;
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.arc(0, 0, 18, 0.55, PI * 2 - 0.55); c.lineTo(28, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
     if (typeof icone === 'string') picto(icone, x, y + (PIEDS_AU_SOL.has(icone) ? 9 : 0), 22); else icone(x, y);
@@ -206,11 +212,12 @@ export function ecranTerre(o) {
       if (bruitVu > j.r) { const [X, Y, s, D] = S.vue(j.x, j.y); c.globalAlpha = 0.55; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.setLineDash([7, 9]); c.lineDashOffset = -o.t * 9; c.beginPath(); c.ellipse(X, Y, bruitVu * s, bruitVu * s * cam.h / D, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
       const A = T.actions(m), q = A.find(a => a.b)?.b;
       if (q) { const [X, Y, s, D] = S.vue(q.x, q.y), r = q.r * s * 1.05; c.strokeStyle = '#fff'; c.lineWidth = 3; c.globalAlpha = 0.85; c.setLineDash([r * 0.5, r * 0.28]); c.lineDashOffset = -o.t * 16; c.beginPath(); c.ellipse(X, Y, r, r * cam.h / D, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+      const [XJ, YJ, SJ] = S.vue(j.x, j.y), devant = (X, Y) => abs(X - XJ) < 30 + SJ * j.r && Y < YJ - 4 && Y > YJ - SJ * j.r * 2.3; // pas de prénom en travers du héros
       for (const b of m.betes) { // un prénom, ça change tout
         const n = b === q ? nomCourt(b) : b.nom && (b.role === 'clan' || b.role === 'membre' || b.enfant) && dist(b, j) < 5 ? b.nom : null; if (!n) continue;
-        const [X, Y, , D] = S.vue(b.x, b.y); if (D > 3) ecrire(n, X, Y + 17, b === q ? 14 : 12, b === q ? '#fff6e3' : '#ffffffd0');
+        const [X, Y, , D] = S.vue(b.x, b.y); if (D > 3 && !devant(X, Y + 17)) ecrire(n, X, Y + 17, b === q ? 14 : 12, b === q ? '#fff6e3' : '#ffffffd0');
       }
-      for (const b of m.betes) if (b.pv < b.pvMax && !b.allie && !b.ami && !b.plie && !b.suit && (b.role === 'proie' || b.role === 'chasseur' || b.role === 'garde')) { const [X, Y, s, D] = S.vue(b.x, b.y, (S.squelette(cle(b))?.haut ?? 1) * b.r + 0.25), w = 34; if (D < 3 || abs(X - L / 2) > L / 2) continue; c.fillStyle = 'rgba(20,20,60,.6)'; c.fillRect(X - w / 2 - 1, Y - 4, w + 2, 7); c.fillStyle = '#ff7a6b'; c.fillRect(X - w / 2, Y - 3, w * max(0, b.pv / b.pvMax), 5); void s; }
+      for (const b of m.betes) if (b.pv < b.pvMax && !b.allie && !b.ami && !b.plie && !b.suit && (b.role === 'proie' || b.role === 'chasseur' || b.role === 'garde')) { const [X, Y, , D] = S.vue(b.x, b.y, (S.squelette(cle(b))?.haut ?? 1) * b.r + 0.25), w = 34; if (D < 3 || abs(X - L / 2) > L / 2) continue; c.fillStyle = 'rgba(20,20,60,.6)'; c.fillRect(X - w / 2 - 1, Y - 4, w + 2, 7); c.fillStyle = '#ff7a6b'; c.fillRect(X - w / 2, Y - 3, w * max(0, b.pv / b.pvMax), 5); }
       // Le cercle des Lumignons : rester immobile, entouré
       if (m.region === 'bois' && m.lumieres >= 2 && m.cercle > 0.15) { const [X, Y, s, D] = S.vue(j.x, j.y), R = j.r * s * 1.7, k = min(1, m.cercle / 2.6); c.lineWidth = 5; c.strokeStyle = 'rgba(20,20,60,.5)'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, 0, 7); c.stroke(); c.strokeStyle = m.lumieres >= 3 ? '#a8ffd8' : '#cfd6ff'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, -PI / 2, -PI / 2 + PI * 2 * (m.lumieres >= 3 ? k : 0.02)); c.stroke(); ecrire(m.lumieres >= 3 ? 'Ne bouge plus…' : `${m.lumieres} Lumignons sur 3`, X, Y + 34, 15, '#d8fff0'); }
       fleches(m, p, j);
@@ -220,8 +227,7 @@ export function ecranTerre(o) {
     if (m.dodo) { tNuit = min(1, tNuit + dt * 0.8); c.globalAlpha = tNuit * 0.85; c.fillStyle = '#1b1a4a'; c.fillRect(0, 0, L, H); c.globalAlpha = 1; } else tNuit = 0;
   }
   const vignettes = {}, vignette = q => vignettes[`${q.id}${q.s}${o.partie.corps.c1}${o.partie.corps.c2}`] ??= imagePiece(corpsJoueur(o.partie.corps), q, 128);
-  const nomCourt = b => (b.nom && b.role !== 'chef' ? `${b.nom}${b.car ? `, ${CARACTERE(b)}` : ''}` : b.n.nom);
-  const CARACTERE = b => b.car;
+  const nomCourt = b => (b.nom && b.role !== 'chef' ? b.nom + (b.car ? ` le ${b.car}` : '') : b.n.nom);
 
   function fleches(m, p, j) {
     const but = T.objectif(m), Tn = p.terre.taniere, alerte = m.betes.filter(b => b.role === 'chasseur' && (b.cible?.joueur || b.cible?.allie));
@@ -241,7 +247,7 @@ export function ecranTerre(o) {
   const change = (k, v) => hudVu[k] !== v && (hudVu[k] = v, true);
   const bouton = (a, i) => {
     const b = document.createElement('button'), k = Object.assign(document.createElement('canvas'), { width: 72, height: 72 }), agir = () => { Son.reveiller(); if (a.id === 'fuir') voulu.fuir = true; else voulu.action = a.id; };
-    S.picto(k.getContext('2d'), a.g, 36, PIEDS_AU_SOL.has(a.g) ? 62 : a.g === 'bulle' ? 62 : 36, a.g === 'bulle' ? 27 : a.g === 'taniere' ? 17 : 52);
+    S.picto(k.getContext('2d'), a.g, 36, PIEDS_AU_SOL.has(a.g) ? 62 : a.g === 'bulle' ? 62 : 36, a.g === 'bulle' ? 27 : a.g === 'taniere' ? 17 : 52, a.id === 'fuir' ? -PI / 2 : 0);
     b.className = a.id; b.append(k, a.txt.replace(' !', '\u00a0!')); b.addEventListener('pointerdown', agir); b.onclick = e => { if (!e.detail) agir(); }; if (i < 3) b.dataset.touche = i + 1; return b;
   };
   function hud() {
@@ -253,10 +259,11 @@ export function ecranTerre(o) {
     if (change('porte', j.porte?.g ?? '')) { const e = $('porte'); e.hidden = !j.porte; if (j.porte) { const g = e.getContext('2d'); g.clearRect(0, 0, 72, 72); S.picto(g, j.porte.g, 36, 58, 52); } }
     const but = d || m.prise || m.choix ? null : T.objectif(m); $('b-objectif').hidden = !but;
     if (but) { if (change('but', but.txt + but.g)) { $('objectif-txt').textContent = but.txt; const g = $('objectif-g').getContext('2d'); g.clearRect(0, 0, 56, 56); S.picto(g, but.g, 28, PIEDS_AU_SOL.has(but.g) ? 47 : 28, 42); $('b-objectif').classList.toggle('urgent', !!but.urgent); } if (but.reste !== undefined || hudVu.reste) { hudVu.reste = but.reste !== undefined; $('b-objectif').style.setProperty('--k', but.reste ?? 0); } }
-    clan(m); const l = d ? (d.fin || d.epreuve ? [] : [{ id: 'fuir', txt: 'Filer', g: 'fleche' }]) : T.actions(m);
+    clan(m); const l = d ? (d.fin || d.epreuve ? [] : [{ id: 'fuir', txt: 'Filer', g: 'fleche' }]) : T.actions(m); m.boutons = l.map(a => a.id);
     if (change('boutons', l.map(a => a.id + a.txt + a.g).join())) $('contexte').replaceChildren(...l.map(bouton));
     const mode = d ? 'duel' : m.prise ? 'prise' : m.choix ? 'choix' : m.dodo || m.danse ? 'pause' : '';
     if (change('mode', mode)) { if (mode) document.body.dataset.duel = mode; else delete document.body.dataset.duel; if (mode) { o.sansJoy(); lacherTout(); } o.taire(); }
+    Son.tension(!!(d?.combat && !d.fin));
     $('b-bond').style.setProperty('--k', 1 - j.tRechargeBond / m.st.recharge); $('b-bond').classList.toggle('tapi', !!j.tapi); $('b-bond').style.setProperty('--cri', 1 - m.tCri / 7);
     face.hud(m, change); P.choix(m, change);
   }
@@ -264,43 +271,47 @@ export function ecranTerre(o) {
   function clan(m) {
     const P1 = T.peuple(m), at = P1.pop <= 0 ? 'disparu' : attitude(P1), e = $('b-clan'); e.hidden = !!m.final; if (m.final || !change('clan', [at, round(P1.c), round(P1.k), T.chefPret(m)].join())) return;
     if (hudVu.c0 !== undefined) { const dc = P1.c - hudVu.c0, dk = P1.k - hudVu.k0; if (abs(dc) >= 2 || abs(dk) >= 2) { e.classList.remove('bouge'); void e.offsetWidth; e.classList.add('bouge'); } } hudVu.c0 = P1.c; hudVu.k0 = P1.k;
-    dessinerClan($('clan-g').getContext('2d'), 66, 66, m.R.clan, P1, m.region); $('clan-txt').textContent = HUMEUR_CLAN[at]; e.setAttribute('aria-label', `Carnet. ${NATURE[m.R.clan].pl} : ${HUMEUR_CLAN[at]}, confiance ${round(P1.c)}, crainte ${round(P1.k)}`);
+    dessinerClan($('clan-g').getContext('2d'), 66, 66, m.R.clan, P1); $('clan-txt').textContent = HUMEUR_CLAN[at]; e.setAttribute('aria-label', `Carnet. ${NATURE[m.R.clan].pl} : ${HUMEUR_CLAN[at]}, confiance ${round(P1.c)}, crainte ${round(P1.k)}`);
   }
-  function dessinerClan(g, x, y, espece, P1, region) {
-    const at = P1.pop <= 0 ? 'disparu' : attitude(P1), R = 58, h = VISAGE[at], img = S.portraits(espece, CORPS[espece], region, [])[h] ?? Object.values(S.portraits(espece, CORPS[espece], region, []))[0];
-    g.clearRect(x - 66, y - 66, 132, 132); g.save(); g.beginPath(); g.arc(x, y, 47, 0, 7); g.clip(); if (img) g.drawImage(img, x - 50, y - 50, 100, 100); if (at === 'disparu') { g.fillStyle = 'rgba(30,30,70,.75)'; g.fillRect(x - 50, y - 50, 100, 100); } g.restore();
+  function dessinerClan(g, x, y, espece, P1) {
+    const at = P1.pop <= 0 ? 'disparu' : attitude(P1), R = 58, img = visage(espece, VISAGE[at]);
+    g.clearRect(x - 66, y - 66, 132, 132); g.save(); g.beginPath(); g.arc(x, y, 47, 0, 7); g.clip(); g.fillStyle = '#cfeae6'; g.fillRect(x - 50, y - 50, 100, 100); if (img) g.drawImage(img, x - 50, y - 50, 100, 100); if (at === 'disparu') { g.fillStyle = 'rgba(30,30,70,.75)'; g.fillRect(x - 50, y - 50, 100, 100); } g.restore();
     g.lineCap = 'round'; const arc = (a, b, coul, w, sens) => { g.strokeStyle = coul; g.lineWidth = w; g.beginPath(); g.arc(x, y, R - 3, a, b, sens); g.stroke(); }, cote = (v, coul, s, seuil) => { const a0 = PI / 2 + s * 0.28, a1 = -PI / 2 + (s > 0 ? PI * 2 : 0) - s * 0.28, k = a => a0 + (a1 - a0) * a; arc(k(0), k(1), 'rgba(24,22,66,.72)', 13, s < 0); if (v > 0.02) arc(k(0), k(min(1, v)), coul, 8, s < 0); const q = k(seuil); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + cos(q) * (R - 10), y + sin(q) * (R - 10)); g.lineTo(x + cos(q) * (R + 4), y + sin(q) * (R + 4)); g.stroke(); };
     cote(abs(P1.c) / 100, P1.c < 0 ? '#8f86d5' : '#ff6f8f', 1, SEUIL_AMI / 100); cote(P1.k / 100, '#ffcf3f', -1, SEUIL_CRAINTE / 100);
   }
 
   // ───────────── Doigts et clavier ─────────────
 
-  // doigt = face-à-face et rodéo, sur tout l'écran ; pouce = moitié droite en balade ; touches = clavier
-  const doigt = { id: null, x0: 0, y0: 0, t0: 0, x: 0, y: 0, loin: 0 }, pouce = { id: null, x0: 0, y0: 0, t0: 0, fait: null }, touches = { x: 0, y: 0, tapi: false }, PORTEE = 66;
-  const occupe = () => { const m = o.monde; return !!(m && (m.duel || m.prise || m.choix || m.danse || m.dodo || gel)); };
-  const lacherTout = () => { doigt.id = pouce.id = null; doigt.x = doigt.y = 0; pouce.fait = null; };
+  // doigt = face-à-face et rodéo, sur tout l'écran ; pouce = moitié droite en balade ; appel = toucher bref à gauche ; touches = clavier
+  const doigt = { id: null, muet: null, tape: false, x0: 0, y0: 0, t0: 0, x: 0, y: 0, loin: 0 }, pouce = { id: null, x0: 0, y0: 0, t0: 0, dy: 0, fait: null }, appel = { id: null, x0: 0, y0: 0, t0: 0 }, touches = { x: 0, y: 0, tapi: false }, PORTEE = 66;
+  const occupe = () => { const m = o.monde; return !!(m && (m.duel || m.prise || m.choix || m.danse || m.dodo)); };
+  const lacherTout = () => { doigt.id = pouce.id = appel.id = null; doigt.x = doigt.y = touches.x = touches.y = 0; pouce.fait = null; touches.tapi = false; };
   function geste() { const x = doigt.id !== null ? doigt.x : touches.x, y = doigt.id !== null ? -doigt.y : -touches.y; return x || y ? { x: borne(x, -1, 1), y: borne(y, -1, 1) } : null; }
-  function saisir(e) { Object.assign(doigt, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, x: 0, y: 0, loin: 0 }); }
+  const saisir = (e, tape) => Object.assign(doigt, { id: e.pointerId, tape, x0: e.clientX, y0: e.clientY, t0: o.t, x: 0, y: 0, loin: 0 });
   /** Un doigt se pose. Renvoie vrai si la terre ferme s'en occupe. */
   function appui(e, surBond = false) {
-    const m = o.monde; if (gel) { if (o.t - gel.t < gel.apres + 0.45) return true; const muet = gel.muet; gel = null; $('annonce').classList.remove('la'); o.taire(); if (muet) return true; }
-    if (m.duel || m.prise) { if (doigt.id === null) saisir(e); return true; }
+    const m = o.monde; if (gel?.muet && o.t - gel.t > gel.apres + 0.35) { gel.touche = true; doigt.muet = e.pointerId; return true; }
+    if (m.duel || m.prise) { saisir(e, true); return true; } // le dernier doigt posé prend la main
     if (m.choix || m.danse || m.dodo) return true;
+    if (!surBond && e.clientX < L * 0.5) { Object.assign(appel, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t }); return false; }
     if (!surBond && toucher(m, e.clientX, e.clientY)) return true;
-    if (!surBond && e.clientX < L * 0.5) return false;
-    if (pouce.id === null) Object.assign(pouce, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, fait: null }); return true;
+    if (pouce.id === null) Object.assign(pouce, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, dy: 0, fait: null }); return true;
   }
+  /** Un doigt glisse. Renvoie vrai s'il est déjà pris par la terre ferme. */
   function bouge(e) {
-    const m = o.monde; if (!m) return;
-    if ((m.duel || m.prise) && !gel) {
-      if (doigt.id === null && e.pointerType === 'touch' && e.target === o.toile) saisir(e); if (doigt.id !== e.pointerId) return;
-      const dx = e.clientX - doigt.x0, dy = e.clientY - doigt.y0, n = hypot(dx, dy); doigt.loin = max(doigt.loin, n); if (n > PORTEE) { doigt.x0 += dx * (1 - PORTEE / n); doigt.y0 += dy * (1 - PORTEE / n); } doigt.x = dx / max(PORTEE, n); doigt.y = dy / max(PORTEE, n); return;
+    const m = o.monde; if (!m) return true;
+    if (m.duel || m.prise) {
+      if (doigt.id === null && e.pointerType === 'touch' && e.target === o.toile && e.pointerId !== doigt.muet) saisir(e, false); if (doigt.id !== e.pointerId) return true;
+      const dx = e.clientX - doigt.x0, dy = e.clientY - doigt.y0, n = hypot(dx, dy); doigt.loin = max(doigt.loin, n); if (n > PORTEE) { doigt.x0 += dx * (1 - PORTEE / n); doigt.y0 += dy * (1 - PORTEE / n); } doigt.x = dx / max(PORTEE, n); doigt.y = dy / max(PORTEE, n); return true;
     }
-    if (pouce.id === e.pointerId) { const dy = e.clientY - pouce.y0; if (!pouce.fait && dy < -30) { pouce.fait = 'cri'; voulu.cri = true; } else if (dy > 24 && pouce.fait !== 'cri' && pouce.fait !== 'bond') pouce.fait = 'tapi'; else if (pouce.fait === 'tapi' && dy < 10) pouce.fait = 'debout'; }
+    if (pouce.id !== e.pointerId) return occupe();
+    const dy = pouce.dy = e.clientY - pouce.y0; if (!pouce.fait && dy < -28) { pouce.fait = 'cri'; voulu.cri = true; } else if (dy > 24 && pouce.fait !== 'cri') pouce.fait = 'tapi'; else if (pouce.fait === 'tapi' && dy < 10) pouce.fait = 'debout'; return true;
   }
   function lache(e, annule) {
-    if (doigt.id === e.pointerId) { if (!annule && doigt.loin < 15 && o.t - doigt.t0 < 0.32) voulu.tap = true; doigt.id = null; doigt.x = doigt.y = 0; }
+    if (doigt.muet === e.pointerId) doigt.muet = null;
+    if (doigt.id === e.pointerId) { if (!annule && doigt.tape && doigt.loin < 15 && o.t - doigt.t0 < 0.32) voulu.tap = true; doigt.id = null; doigt.x = doigt.y = 0; }
     if (pouce.id === e.pointerId) { if (!pouce.fait && !annule) o.bondir(); pouce.id = null; pouce.fait = null; }
+    if (appel.id === e.pointerId) { appel.id = null; if (!annule && !occupe() && o.t - appel.t0 < 0.25 && hypot(e.clientX - appel.x0, e.clientY - appel.y0) < 12) toucher(o.monde, e.clientX, e.clientY); }
   }
   /** Toucher une bête, c'est s'adresser à elle ; ou y envoyer sa bande. */
   function toucher(m, X, Y) {
@@ -309,33 +320,41 @@ export function ecranTerre(o) {
     if (m.partie.bande && T.arme(m) && ['proie', 'chasseur', 'garde', 'voleur'].includes(q.role) && !q.ami && dist(q, m.joueur) < 16) { voulu.ordre = q; return true; }
     if (['clan', 'chef', 'commere'].includes(q.role) && dist(q, m.joueur) < 6) { voulu.vise = q; return true; } return false;
   }
-  function touche(code, bas_, dir) {
-    const m = o.monde; if (gel && bas_) { if (o.t - gel.t > gel.apres + 0.45) { gel = null; o.taire(); } return true; }
+  function touche(e, bas_, dir) {
+    const m = o.monde, { code } = e; if (gel?.muet && bas_ && !e.repeat && o.t - gel.t > gel.apres + 0.35) { gel.touche = true; return true; }
     if (dir) { if (bas_) { if (dir[0]) touches.x = dir[0]; if (dir[1]) touches.y = dir[1]; } else { if (dir[0] === touches.x) touches.x = 0; if (dir[1] === touches.y) touches.y = 0; } return m.duel || m.prise; }
     if (code === 'ShiftLeft' || code === 'KeyC') { touches.tapi = bas_; return true; } if (!bas_) return false;
-    if (code === 'KeyR') { voulu.cri = true; return true; } if (/^Digit[123]$/.test(code)) { if (m.choix) voulu.choix = m.choix.options[+code[5] - 1]; else voulu.action = T.actions(m)[+code[5] - 1]?.id ?? null; return true; }
-    if (code === 'Escape' && m.duel) { voulu.fuir = true; return true; } if (code === 'KeyJ' || code === 'Tab') { P.carnet(); return true; } return false;
+    if (code === 'Space' && m.duel) { if (!e.repeat) voulu.tap = true; return true; } if (code === 'KeyR') { voulu.cri = true; return true; }
+    if (/^Digit[123]$/.test(code)) { if (m.choix) voulu.choix = m.choix.options[+code[5] - 1] ?? null; else voulu.action = T.actions(m)[+code[5] - 1]?.id ?? null; return true; }
+    if (code === 'Escape' && m.duel && !m.duel.epreuve) { voulu.fuir = true; return true; } if (code === 'KeyJ' && !occupe()) { P.carnet(); return true; } return false;
   }
   function entree(e) {
-    const m = o.monde; if (pouce.id !== null && !pouce.fait && o.t - pouce.t0 > 0.15) { pouce.fait = 'bond'; o.bondir(); }
-    const r = { ...e, ...voulu, geste: geste(), tapi: pouce.fait === 'tapi' || touches.tapi, tap: voulu.tap || (!!m.duel && e.bond) }; Object.assign(voulu, VIDE); return r;
+    if (pouce.id !== null && !pouce.fait && o.t - pouce.t0 > (abs(pouce.dy) > 9 ? 0.35 : 0.17)) { pouce.fait = 'bond'; o.bondir(); }
+    const r = { ...e, ...voulu, geste: geste(), tapi: pouce.fait === 'tapi' || touches.tapi }; Object.assign(voulu, VIDE); return r;
   }
 
   // ───────────── Le temps ─────────────
 
-  /** Le temps des règles : figé la première fois qu'un geste apparaît, ralenti sur les beaux coups. */
-  function rythme(dt) { if (gel && o.t - gel.t > gel.apres) return 0; if (ralenti > 0) { ralenti -= dt; return dt * 0.18; } return dt; }
-  /** Première fois : on arrête tout le temps de lire. muet = le toucher qui relance ne compte pas comme un geste. */
-  function geler(txt, apres = 0.5, muet = false) { gel = { t: o.t, apres, muet, txt }; o.annoncer(txt, { urgent: true, tenir: true }); }
+  /** Première fois : tout s'arrête le temps de lire, jusqu'à ce que le doigt réponde. attendu = seuls gestes acceptés ; muet = n'importe quel toucher suffit, et il ne compte pas. */
+  function geler(txt, apres = 0.5, attendu = null, muet = false) { gel = { t: o.t, apres, attendu, muet, z: null, touche: false }; o.annoncer(txt, { urgent: true, tenir: true }); }
+  function degeler() { if (!gel) return; if (gel.muet) { lacherTout(); voulu.tap = false; } gel = null; o.taire(); }
+  /** Le temps des règles : figé pendant une explication, ralenti sur les beaux coups. */
+  function rythme(dt) {
+    const q = gel ? o.t - gel.t - gel.apres : -1;
+    if (q >= 0) { const z = zoneDe(geste()); if (z === 'neutre') gel.z = z; gel.z ??= z; if (q < 0.35) voulu.tap = false; const bon = g => !gel.attendu || gel.attendu.includes(g); if (voulu.fuir || (q > 0.35 && (gel.muet ? gel.touche : (voulu.tap && bon('tap')) || (z !== 'neutre' && z !== gel.z && bon(z))))) degeler(); else { voulu.tap = false; return 0; } }
+    if (ralenti > 0) { ralenti -= dt; return dt * 0.18; } return dt;
+  }
+  /** Portrait d'un chef ou d'un clan, déjà peint au chargement. */
+  function visage(e, h = 'content') { const l = S.portraits(e, null, null, []); return l[h] ?? Object.values(l)[0] ?? null; }
 
-  const outils = { o, c, cam, tenue, mot, ecrire, picto, geler, vignette, bouton, dessinerClan, nomCourt, entrer, cle,
-    get S() { return S; }, get L() { return L; }, get H() { return H; }, get bas() { return bas; }, get gel() { return gel; }, voulu, tactile,
-    secouer: n => { secousse = max(secousse, n); }, ralentir: t => { ralenti = t; }, sauter: () => { tSaut = 0.42; }, chanter: () => { tChante = 0.4; }, fendre: () => { tFente = 0.26; },
+  const outils = { o, c, cam, doigt, tenue, mot, ecrire, picto, geler, degeler, visage, VISAGE, vignette, dessinerClan, nomCourt, entrer, cle, voulu, tactile,
+    get S() { return S; }, get L() { return L; }, get H() { return H; }, get bas() { return bas; },
+    habiller, secouer: n => { secousse = max(secousse, n); }, ralentir: t => { ralenti = t; }, sauter: () => { tSaut = 0.42; }, chanter: () => { tChante = 0.4; }, fendre: () => { tFente = 0.26; },
     secouerArbre: a => { const e = S.arbres.find(e => e.x === a.e.x && e.y === a.e.y); if (e) { S.secouer(e); if (!secoues.includes(e)) secoues.push(e); } },
     eclats(b, coul, n = 10, v = 3, type = 'etincelle', r = 0.3) { for (let i = 0; i < n; i++) { const a = random() * 7, k = (0.35 + random()) * v; S.particule({ type, x: b.x, y: b.y + 0.1, z: b.z ?? 0.9 * (b.r ?? 1), vx: cos(a) * k, vy: sin(a) * k * 0.4, vz: (0.3 + random()) * v * 0.8, g: 7, vie: 0.5 + random() * 0.4, r: r * (0.6 + random() * 0.7), coul, va: (random() - 0.5) * 9 }); } },
     onde: (b, r, coul) => S.particule({ type: 'onde', x: b.x, y: b.y, r, coul, vie: 0.8 }),
     pluie(b, type, n = 7, coul = '#ffffff') { for (let i = 0; i < n; i++) S.particule({ type, x: b.x + (random() - 0.5) * 1.8 * (b.r ?? 1), y: b.y + 0.2, z: 0.8 + random() * (b.r ?? 1), vz: 1 + random() * 1.2, vx: (random() - 0.5) * 0.8, vie: 1.1 + random() * 0.6, r: 0.26 + random() * 0.18, coul, a: (random() - 0.5) * 0.5 }); } };
-  const P = panneaux(outils), face = surFace(outils), R = reactions(outils, P);
+  const P = panneaux(outils), face = surFace(outils), R = Object.assign(reactions(outils, P), face.R);
 
   /** Une image complète. dt = temps écoulé ; actif = le jeu tourne. */
   function dessiner(dt, actif = true) {
@@ -343,7 +362,15 @@ export function ecranTerre(o) {
     const lent = ralenti > 0 ? dt * 0.3 : dt; camera(m, dt); S.rendre(composer(m, lent)); c.clearRect(0, 0, L, H); if (actif || m.mort) surcouche(m, dt);
   }
 
-  return { R, P, entrer, taille, dessiner, hud, entree, appui, bouge, lache, touche, rythme, occupe, remise, outils, conseils: () => R.conseils(), repos: REPOS,
-    /** Après l'éditeur : la bête a changé, il faut la repeindre. */
-    habiller: (brouillon = false) => S.habiller('joueur', { ...corpsJoueur(o.partie.corps), ...(brouillon && { fin: false }) }), get scene() { return S; }, get cam() { return cam; } };
+  // L'éditeur : la bête seule, de profil, au milieu de la zone libre
+  let modele = null;
+  /** Une image de l'éditeur. Renvoie où sont ses pièces à l'écran. */
+  function editer(dt, zone, regard) {
+    const j = o.monde.joueur, s = H * 0.205 / j.r, hz = H * 0.2, y = zone.top + zone.height * 0.8, reperes = {}; modele ??= acteur(1);
+    animer(modele, S.squelette('joueur'), { vx: 0, vy: 0, sens: 1, r: j.r, humeur: regard ? 'surpris' : o.expression() ?? 'normal', regard: regard ?? { x: 1, y: sin(o.t * 0.7) * 0.4 }, px: 0, py: 0, saut: 0 }, dt);
+    const b = { p: 'joueur', a: modele, x: j.x, y: j.y, r: j.r, reperes }; c.clearRect(0, 0, L, H);
+    S.rendre({ cam: { x: j.x - (zone.left + zone.width / 2 - L / 2) / s, y: j.y, s, hz, h: (y - hz) / s, d: 10 }, betes: [b], heros: j, moi: b, dt, fermer: 1 }); return reperes;
+  }
+
+  return { R, P, entrer, reprendre, taille, dessiner, editer, glisser, habiller, hud, entree, appui, bouge, lache, touche, lacherTout, rythme, occupe, outils, conseils: () => R.conseils(), get scene() { return S; }, get cam() { return cam; } };
 }

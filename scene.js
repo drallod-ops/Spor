@@ -99,13 +99,13 @@ export function creerScene(toile) {
     for (let r = r0; r <= r1; r++) for (const e of rangs[r]) {
       const d = pro(e.y); if (d < 2.4) break; if (!visX(e.x, d, 1) || (d > 24 && (e.p * 7 % 1) < (d - 24) / 14 && e.g[0] !== 'h')) continue;
       jusque(e.y); let v = e.c ? vent(e.x, e.y, e.p) : 0; if (e.c) for (const b of gene) { const dx = e.x - b.x, dy = e.y - b.y; if (abs(dx) < 1.2 && abs(dy) < 0.8) v += (dx > 0 ? 1 : -1) * 0.5 * (1.2 - abs(dx)); }
-      P.raz(); P.brume = brume(d) * 0.9; if (d < 5) P.alpha = borne((d - 2.4) / 2.6, 0, 1); image(DECOR, D[e.g], e.x, e.y, e.k, { vent: v, miroir: e.p % 1 < 0.5 ? -1 : 1 });
+      P.raz(); P.brume = brume(d) * 0.9; if (d < 5) P.alpha = borne((d - 2.4) / 2.6, 0, 1); if (V.fermer && e.y > heros.y + 0.15 && e.y < heros.y + 5 && abs(e.x - cam.x) < 3.4) P.alpha *= e.g[0] === 't' ? 0.6 : 0.2; image(DECOR, D[e.g], e.x, e.y, e.k, { vent: v, miroir: e.p % 1 < 0.5 ? -1 : 1 });
     }
     jusque(1e9);
     function poser([, type, e]) {
       const d = pro(e.y); P.raz(); P.brume = brume(d);
       if (type === 0) {
-        const g = D[e.t], grand = g.h * e.k > 2.6; if (grand && heros && e.y > heros.y + 0.3 && d < pro(heros.y)) { const [x, y, s] = vue(e.x, e.y), [hx, hy] = vue(heros.x, heros.y, 0.8); if (abs(x - hx) < g.l * e.k * s * 0.42 && hy > y - g.h * e.k * s) P.alpha = 0.34; } if (d < 6) P.alpha *= borne((d - 1.6) / 3, 0, 1);
+        const g = D[e.t], grand = g.h * e.k > 2.6; if (grand && heros && e.y > heros.y + 0.3 && d < pro(heros.y)) { const [x, y, s] = vue(e.x, e.y), [hx, hy] = vue(heros.x, heros.y, 0.8); if (abs(x - hx) < g.l * e.k * s * 0.42 && hy > y - g.h * e.k * s) P.alpha = 0.2; } if (d < 6) P.alpha *= borne((d - 1.6) / 3, 0, 1);
         if (e.teinte) P.teinte = rgb(e.teinte); image(DECOR, g, e.x, e.y, e.k * (1 + (e.choc ?? 0) * 0.04), { vent: /^(arbre|geant|buisson|roseaux|totem)/.test(e.t) && region !== 'crocs' ? vent(e.x, e.y, e.p) * 0.55 * g.h * 0.25 + (e.choc ?? 0) * sin(t * 34) * 0.12 : 0, miroir: e.m ?? 1 });
         const q = LUEURS[e.t]; if (q && (amb.nuit || e.t === 'racine')) lueur(e.x, e.y, q[2] * e.k, q[1] * e.k * 0.8, q[0], 0.26 + 0.06 * sin(t * (e.t === 'racine' ? 9 : 1.6) + e.p));
       } else if (type === 1) {
@@ -124,7 +124,7 @@ export function creerScene(toile) {
   function icone(i) { // bulle ou pictogramme au-dessus d'une bête, jamais assombri par l'ambiance
     const [X, Y, s] = i.ecran ? [i.x, i.y, 1] : vue(i.x, i.y, i.z ?? 0), k = i.ecran ? i.k : (i.k ?? 0.5) * s ** 0.55 * 7.2, a = i.a ?? 0, f = (g, x, y, q, r = a) => { const c = cos(r), n = sin(r), l = g.x0 * q, R = (g.x0 + g.l) * q, h = g.y0 * q, b = (g.y0 + g.h) * q, p = (u, v) => [x + c * u - n * v, y + n * u + c * v]; P.mode = 0; P.page = OBJETS; P.fixer(); P.quad(...p(l, h), ...p(R, h), ...p(R, b), ...p(l, b), g.u0, g.v0, g.u1, g.v1); };
     P.raz(); P.alpha = i.alpha ?? 1; if (i.teinte) P.teinte = rgb(i.teinte);
-    if (i.bulle) { P.teinte = i.fond ? rgb(i.fond) : BLANC; f(G.bulle, X, Y, k); P.teinte = BLANC; const n = i.bulle.length; i.bulle.forEach((g, j) => { const q = typeof g === 'string' ? { g } : g; if (q.teinte) P.teinte = rgb(q.teinte); else P.teinte = BLANC; if (q.g && (G[q.g] || D[q.g])) f(G[q.g], X + (j - (n - 1) / 2) * k * 0.78, Y - k * 1.11, k * (n > 1 ? 0.62 : 0.86), q.a ?? 0); }); } else f(G[i.g], X, Y, k);
+    if (i.bulle) { P.teinte = i.fond ? rgb(i.fond) : BLANC; f(G.bulle, X, Y, k); P.teinte = BLANC; const n = i.bulle.length; i.bulle.forEach((g, j) => { const q = typeof g === 'string' ? { g } : g; if (q.teinte) P.teinte = rgb(q.teinte); else P.teinte = BLANC; if (q.g && (G[q.g] || D[q.g])) { const e = G[q.g], w = k * (n > 1 ? 0.62 : 0.86); f(e, X + (j - (n - 1) / 2) * k * 0.78, Y - k * 1.11 - (e.y0 + e.h / 2) * w, w, q.a ?? 0); } }); } else f(G[i.g], X, Y, k);
   }
   function grain(q, d) { // particule
     const a = min(1, q.t * 4, (q.vie - q.t) * 3 / max(0.3, q.vie)); if (q.type === 'lueur') { lueur(q.x, q.y, q.z, q.r, q.coul, a * (q.alpha ?? 0.8), 1); return; }

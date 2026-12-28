@@ -20,16 +20,21 @@
 <script type="module" src="main.js"></script>
 </head>
 <body data-etat="titre">
+<canvas id="scene" aria-hidden="true"></canvas>
 <canvas id="toile" aria-label="Zone de jeu"></canvas>
 
 <div id="hud" data-pour="jeu">
-  <div id="hautgauche"><div id="coeurs" role="img"></div><div id="adn"><i class="helice"></i><b id="adn-n">0</b></div><div id="bande" role="img" hidden></div></div>
-  <div id="croissance"><div id="jauge" role="img"></div><span id="taille"></span><span id="region" hidden></span></div>
+  <div id="hautgauche"><div id="coeurs" role="img"></div><div id="reserve"><div id="adn"><i class="helice"></i><b id="adn-n">0</b></div><canvas id="porte" width="72" height="72" hidden></canvas></div><div id="bande" role="img" hidden></div></div>
+  <div id="croissance"><div id="jauge" role="img"></div><span id="taille"></span><button id="b-objectif" aria-label="Carnet" hidden><canvas id="objectif-g" width="56" height="56"></canvas><span id="objectif-txt"></span></button></div>
+  <button id="b-clan" hidden><canvas id="clan-g" width="132" height="132"></canvas><span id="clan-txt"></span></button>
   <button id="b-pause" class="rond" aria-label="Pause"><i></i></button>
+  <div id="duel" hidden><div><b id="duel-nom"></b><span id="duel-etat"></span></div>
+    <div id="duel-coeur" class="mesure c" role="img"><canvas id="duel-coeur-g" width="64" height="64"></canvas><i></i></div>
+    <div id="duel-foudre" class="mesure k" role="img"><canvas id="duel-foudre-g" width="64" height="64"></canvas><i></i></div></div>
   <button id="b-chant" class="gros" hidden>Chanter</button>
   <div id="contexte"></div>
-  <div id="gestes" hidden><button data-geste="0"><canvas width="88" height="88"></canvas>Chante</button><button data-geste="1"><canvas width="88" height="88"></canvas>Danse</button><button data-geste="2"><canvas width="88" height="88"></canvas>Pose</button></div>
-  <div id="actions"><button id="b-zap" class="action" hidden>Zap</button><button id="b-bond" class="action">Bond</button></div>
+  <div id="actions"><button id="b-zap" class="action" hidden>Zap</button><button id="b-bond" class="action"><span>Bond</span></button></div>
+  <div id="choix" hidden></div>
 </div>
 
 <section class="ecran" data-pour="titre">
@@ -59,7 +64,7 @@
     <div id="onglets" role="tablist"><button role="tab" data-onglet="pieces">Pièces</button><button role="tab" data-onglet="forme">Forme</button><button role="tab" data-onglet="couleurs">Couleurs</button></div>
     <div id="ed-liste"></div>
   </div>
-  <div id="ed-zone"><p id="ed-info" aria-live="polite"></p><button id="ed-oter" class="doux" hidden>Retirer</button></div>
+  <div id="ed-zone"><p id="ed-info" aria-live="polite"></p><div id="ed-choix"><button id="ed-allure" class="doux" hidden>Autre allure</button><button id="ed-oter" class="doux" hidden>Retirer</button></div></div>
   <div class="panneau" id="ed-droite">
     <div id="ed-compte"></div>
     <div id="ed-stats"></div>
@@ -85,7 +90,10 @@
     <div class="rang"><button id="b-exporter2" class="doux">Exporter</button><button id="b-recommencer" class="doux">Nouvelle espèce</button><button id="b-suite" class="gros"></button></div></div>
 </section>
 
-<div id="annonce" aria-live="polite"></div>
+<section class="ecran voile" data-pour="panneau"><div id="panneau-corps" class="carte"></div></section>
+
+<div id="annonce" aria-live="polite"><canvas id="annonce-g" width="112" height="112" hidden></canvas><span id="annonce-txt"></span><span id="annonce-plus"></span></div>
+<div id="nuit" aria-live="polite"><b id="nuit-titre"></b><span id="nuit-sous"></span></div>
 <div id="tourne"><div><i></i><p>Tourne ton téléphone<br>pour jouer</p></div></div>
 <input id="fichier" type="file" accept=".json,application/json" hidden>
 <noscript>Petit Bond a besoin de JavaScript pour fonctionner.</noscript>

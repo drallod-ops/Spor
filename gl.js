@@ -107,7 +107,9 @@ const VOILE = `#version 300 es
 precision highp float; uniform sampler2D u_lum; uniform vec2 u_ecran; uniform float u_dpr, u_nuit, u_vignette; uniform vec3 u_haut, u_bas; out vec4 o;
 void main(){ vec2 q=gl_FragCoord.xy/(u_ecran*u_dpr); vec3 c=mix(u_bas,u_haut,q.y); if(u_nuit>.5) c*=min(texture(u_lum,q).rgb,vec3(1.35)); vec2 p=(q-.5)*vec2(1.,q.y>.5?.5:.92); c*=1.-u_vignette*smoothstep(.28,.78,length(p)); o=vec4(c*.5,1.); }`;
 
-export function creerPinceau(toile, reprise) {
+let seul; // la mer et la terre ferme se partagent le même écran
+export const pinceau = toile => (seul ??= creerPinceau(toile));
+function creerPinceau(toile) {
   const gl = toile.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const tampon = new ArrayBuffer(MAXS * MOTS * 4), F = new Float32Array(tampon), M = new Uint32Array(tampon), IDX = new Uint32Array(MAXI);
@@ -149,7 +151,7 @@ export function creerPinceau(toile, reprise) {
   }
 
   const P = {
-    gl, teinte: BLANC, alpha: 1, eclair: 0, forceEclair: 0, brume: 0, add: 0, mode: 0, page: 0, sommets: 0,
+    gl, programme, reprises: [], get tex() { return tex; }, teinte: BLANC, alpha: 1, eclair: 0, forceEclair: 0, brume: 0, add: 0, mode: 0, page: 0, sommets: 0,
     taille(l, h, r) {
       LE = l; HE = h; dpr = r; toile.width = round(l * r); toile.height = round(h * r);
       for (const k in cibles) { gl.deleteTexture(cibles[k].t); gl.deleteFramebuffer(cibles[k].f); }
@@ -231,7 +233,7 @@ export function creerPinceau(toile, reprise) {
   };
   installer();
   toile.addEventListener('webglcontextlost', e => e.preventDefault());
-  toile.addEventListener('webglcontextrestored', () => { installer(); pages.forEach((p, i) => p && P.envoyer(i, p)); reprise?.(); });
+  toile.addEventListener('webglcontextrestored', () => { installer(); pages.forEach((p, i) => p && P.envoyer(i, p)); for (const f of P.reprises) f(); });
   return P;
 }
 

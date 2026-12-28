@@ -1,5 +1,5 @@
 // La scène de la terre ferme : pose décor, herbes, bêtes et particules du fond vers l'avant.
-import { creerPinceau, projeter, rgb, BLANC } from './gl.js';
+import { pinceau, projeter, rgb, BLANC } from './gl.js';
 import { AMBIANCES, peindreCarte, peindreDecor, peindreGrain, peindreLointains, peindreObjets } from './decor.js';
 import { acteur, animer, dessiner, peindre, reposer, LAMPES } from './betes.js';
 import { des } from './dessin.js';
@@ -11,8 +11,9 @@ const LUEURS = { champi1: ['#5ff0dc', 3.4, 1.7], champi2: ['#e08cff', 2.6, 1.0],
 
 export function creerScene(toile) {
   let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], corpsDe = {}, ambiants = [], planche = null, LE = 1, HE = 1, t = 0, repeindre = null;
-  P = creerPinceau(toile, () => repeindre?.());
+  P = pinceau(toile);
   if (!P) return null;
+  P.reprises.push(() => repeindre?.());
   const portraits = {}, O = [], particules = [], cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 };
   const fixe = () => { P.envoyer(14, peindreGrain(), { repete: true, brut: true }); const o = peindreObjets(); P.envoyer(OBJETS, o.toile); G = o.g; planche = o.toile; };
   fixe();

@@ -2,6 +2,7 @@
 import * as S from './sim.js';
 import * as T from './terre.js';
 import * as D from './dessin.js';
+import { creerMer } from './mer.js';
 import { ecranTerre } from './main-terre.js';
 import * as Son from './son.js';
 
@@ -95,7 +96,8 @@ clic('b-essai', () => {
   partie.niveau = 5; partie.adn = 40; partie.style[choix.regime === 'viande' ? 'chasseur' : 'paisible'] = 50;
   debarquer();
 });
-function debarquer() { T.debarquer(partie); sauver(); entrer(); }
+/** De la mer à la terre ferme : la petite bête garde sa forme le temps du saut. */
+function debarquer() { const cellule = structuredClone(partie.corps); T.debarquer(partie); sauver(); entrer(cellule); }
 clic('b-continuer', () => { partie = S.valider(lire(CLE)); partie ? entrer() : aller('titre'); });
 clic('b-importer', () => $('fichier').click());
 clicDoigt('b-pause', () => { sauver(); aller('pause'); });
@@ -105,7 +107,7 @@ clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });
 clicDoigt('b-renaitre', () => { regles().renaitre(monde); hudVu = ''; particules = []; sauver(); if (surTerre()) terre.reprendre(); else recadrer(); aller('jeu'); });
-clic('b-suite', debarquer);
+clic('b-suite', () => aller('jeu'));
 $('b-chant').addEventListener('pointerdown', () => { Son.reveiller(); chantVoulu = 0.2; });
 $('b-chant').onclick = () => { chantVoulu = 0.2; }; // clavier et lecteurs d’écran
 
@@ -119,11 +121,11 @@ for (const k of ['musique', 'bruits']) {
 }
 libelles();
 
-function entrer() {
+function entrer(cellule) {
   particules = []; annonces.length = 0; taire(); hudVu = ''; expression = null; secousse = 0;
-  if (surTerre()) { if (!monde?.terrain) monde = null; terre.entrer(); return; }
+  if (surTerre()) { if (!monde?.terrain) monde = null; terre.entrer(null, cellule); return; }
+  if (partie.fini) return debarquer(); // déjà terminée : direction la terre ferme
   monde = S.creerMonde(partie); Son.ambiance(partie.niveau); recadrer();
-  if (partie.fini) return ecranFin(); // déjà terminée : direction la terre ferme
   aller('jeu');
   if (partie.pret) annoncer('La surface est tout en haut : nage !');
 }
@@ -316,18 +318,23 @@ function hud() {
 
 const cligne = i => (t * 0.31 + i * 0.37) % 1 < 0.035;
 
+const mer = creerMer($('scene'));
+let merVue = false; // la mer et la terre ferme se partagent le même écran : chacune le règle à sa taille
+function fond(x, y, z, n, surface) {
+  if (!mer) { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2f86c4'); g.addColorStop(1, '#152666'); c.fillStyle = g; c.fillRect(0, 0, L, H); return; }
+  if (!merVue) { merVue = true; mer.taille(L, H, Math.min(1.5, devicePixelRatio || 1)); }
+  c.clearRect(0, 0, L, H);
+  const loin = mer.rendre({ x, y }, z, n, t, surface);
+  if (!(surface > -H)) D.dessinerGeants(c, L, H, S.ESPECES.filter(e => e.palier > n + 0.5).slice(0, 3).map(e => e.corps), loin, t);
+}
+
 function dessinerMonde() {
   const m = monde, j = m.joueur, U = m.U, z = cam.z;
-  D.dessinerFond(c, L, H, cam.x, cam.y, z, cam.n, t);
+  fond(cam.x, cam.y, z, cam.n, m.surface ? H / 2 + (m.surface.y - cam.y) * z : undefined);
   c.save();
   const s = calme.matches ? 0 : secousse * 7;
   c.translate(L / 2 + Math.sin(t * 71) * s, H / 2 + Math.cos(t * 83) * s); c.scale(z, z); c.translate(-cam.x, -cam.y);
-  const visible = (o, r) => Math.abs(o.x - cam.x) < L / 2 / z + r && Math.abs(o.y - cam.y) < H / 2 / z + r;
-  if (m.surface && !partie.fini) {
-    const y = m.surface.y, g = c.createLinearGradient(0, y - 6 * U, 0, y + 9 * U);
-    g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.38, 'rgba(255,250,220,.75)'); g.addColorStop(1, 'rgba(255,250,220,0)');
-    c.fillStyle = g; c.fillRect(cam.x - L / z, y - 30 * U, L / z * 2, 39 * U);
-  }
+  const visible = (o, r) => Math.abs(o.x - cam.x) < L / 2 / z + r && Math.abs(o.y - cam.y) < H / 2 / z + r && !(m.surface && o.y < m.surface.y); // rien ne nage dans le ciel
   if (visible(partie.ponte, 2 * U)) D.dessinerOeufs(c, partie.ponte.x, partie.ponte.y, U, partie.corps.c1, t);
   if (m.jardin && visible(m.jardin, m.jardin.r * 1.3)) D.dessinerJardin(c, m.jardin, t);
   for (const g of m.grosses) if (visible(g, g.r * 1.2)) D.dessinerGrosse(c, g, t);
@@ -391,7 +398,7 @@ function dessinerParticules(U) {
     else if (p.onde) { c.strokeStyle = p.coul; c.lineWidth = U * 0.18; c.beginPath(); c.arc(p.x, p.y, p.onde * (1.1 - p.t), 0, 7); c.stroke(); }
     else if (p.coeur) coeur(p.x, p.y, p.r);
     else if (p.anneau) { c.strokeStyle = p.coul; c.lineWidth = U * 0.3 * p.t * 2; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, R = p.anneau * (1 - p.t * 1.2) * (i % 2 ? 1 : 0.88); c.lineTo(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R); } c.stroke(); }
-    else { c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
+    else D.dessinerGoutte(c, p.x, p.y, p.r, p.coul);
   }
   c.globalAlpha = 1;
 }
@@ -584,8 +591,8 @@ function dessinerEditeur(dt) {
   const s = scene(), dehors = ed.prise?.dehors, regard = ed.prise?.x ? { x: ed.prise.x - s.x, y: ed.prise.y - s.y } : null;
   if (surTerre()) { if (ed.brouillon) { ed.brouillon = false; terre.habiller(true, dehors ? ed.prise.piece : -1); } ed.reperes = terre.editer(dt, $('ed-zone').getBoundingClientRect(), regard); Object.assign(s, ed.reperes); }
   else {
-    D.dessinerFond(c, L, H, 0, t * 12, 1, partie.niveau, t); D.halo(c, s.x, s.y, s.r * 3.2, 0.3);
-    D.dessinerBete(c, partie.corps, s.x, s.y, s.r, t * 0.8, { dir: HAUT, humeur: 'normal', regard: regard ?? { x: Math.sin(t * 0.7) * 0.6, y: -0.6 }, cligne: cligne(2), efface: dehors ? ed.prise.piece : -1 });
+    fond(0, t * 12, 1, partie.niveau); D.halo(c, s.x, s.y, s.r * 3.2, 0.3);
+    D.dessinerBete(c, partie.corps, s.x, s.y, s.r, t * 0.8, { fin: true, dir: HAUT, humeur: 'normal', regard: regard ?? { x: Math.sin(t * 0.7) * 0.6, y: -0.6 }, cligne: cligne(2), efface: dehors ? ed.prise.piece : -1 });
   }
   if (ed.onglet === 'forme') for (const q of poignees(s)) { c.beginPath(); c.arc(q.x, q.y, 10, 0, 7); c.fillStyle = '#ffd257'; c.fill(); c.lineWidth = 3; c.strokeStyle = D.ENCRE; c.stroke(); }
   else if (ed.choisie >= 0 && !dehors) for (const q of reperes(s)) if (q.i === ed.choisie) { c.setLineDash([5, 5]); c.lineDashOffset = -t * 12; c.beginPath(); c.arc(q.x, q.y, s.r * 0.4, 0, 7); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); c.setLineDash([]); }
@@ -593,13 +600,22 @@ function dessinerEditeur(dt) {
 }
 
 // ───────────── Fin de la phase ─────────────
+/** La bête file vers la lumière et crève la surface ; la suite se passe sur la plage. */
+function percer(dt) {
+  const j = monde.joueur, U = monde.U, k = tCinema += dt;
+  j.vy = -U * (8 + 9 * k); j.vx *= 1 - 3 * dt; j.x += j.vx * dt; j.y += j.vy * dt; j.ph += dt * 1.8; j.dir += Math.atan2(Math.sin(HAUT - j.dir), Math.cos(HAUT - j.dir)) * Math.min(1, dt * 9); j.bouche = 1;
+  cam.x += (j.x - cam.x) * Math.min(1, dt * 6); cam.y += (j.y + U - cam.y) * Math.min(1, dt * 6);
+  if (Math.random() < dt * 40) particules.push({ x: j.x + (Math.random() - 0.5) * U, y: j.y + U, vx: 0, vy: 2 * U, r: U * (0.08 + Math.random() * 0.16), coul: '#dff8ff', t: 0.8 });
+  particulesAvancent(dt); dessinerMonde();
+  c.fillStyle = `rgba(255,253,240,${Math.min(1, Math.max(0, (k - 0.75) / 0.6))})`; c.fillRect(0, 0, L, H);
+  if (k > 1.45) debarquer();
+}
 function ecranFin() {
   const p = partie, h = S.HERITAGE[S.styleDominant(p)], kills = Object.values(p.tues).reduce((a, b) => a + b, 0), min = Math.max(1, Math.round(p.temps / 60));
   $('fin-titre').textContent = `${p.nom} sort de l’eau !`;
   const suite = p.social === 'bande' ? 'Ta bande deviendra une grande tribu.' : 'Ton solitaire deviendra un chef redoutable.';
   const l = [`${p.generation} génération${p.generation > 1 ? 's' : ''}, ${min} minute${min > 1 ? 's' : ''} de nage, ${kills} adversaire${kills > 1 ? 's' : ''} vaincu${kills > 1 ? 's' : ''}, ${p.morts} mort${p.morts > 1 ? 's' : ''}.`,
     `Ton style : ${h.titre.toLowerCase()}. Tu gagnes le pouvoir « ${h.pouvoir} ». ${h.txt}`, suite];
-  $('b-suite').textContent = 'Aller sur la terre ferme';
   $('fin-texte').replaceChildren(...paragraphes(l));
   aller('fin');
 }
@@ -608,7 +624,7 @@ function ecranFin() {
 const terre = ecranTerre({
   $, c, toile, marges, insec, aller, sauver, exporter, annoncer, taire, conseil, coeurs, ouvrirEditeur, ecranMort, montrerChant,
   get monde() { return monde; }, set monde(m) { monde = m; }, get partie() { return partie; }, get t() { return t; },
-  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, sansJoy: () => { joy = null; },
+  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, sansJoy: () => { joy = null; }, arriver: ecranFin,
   impossible: () => { alert('Ce téléphone ne sait pas afficher la terre ferme. Essaie avec un navigateur plus récent : ta partie est gardée.'); monde = null; aller('titre'); },
 });
 
@@ -617,7 +633,7 @@ function taille() {
   const d = Math.min(2, devicePixelRatio || 1);
   L = innerWidth; H = innerHeight;
   toile.width = L * d; toile.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
-  marges.x = Math.max(0, parseFloat(getComputedStyle($('hautgauche')).left) - 12) || 0; terre.taille(L, H);
+  marges.x = Math.max(0, parseFloat(getComputedStyle($('hautgauche')).left) - 12) || 0; merVue = false; terre.taille(L, H);
 }
 addEventListener('resize', () => { taille(); setTimeout(taille, 300); }); taille(); // iOS annonce parfois la bonne taille en retard
 debout.addEventListener('change', () => { if (debout.matches && etat === 'jeu') aller('pause'); });
@@ -656,13 +672,12 @@ function image(maintenant) {
     }
     if (etat === 'jeu') { if (sol) { terre.conseils(); terre.hud(); } else { conseils(); hud(); } defiler(); }
   }
-  if (surTerre() && ['jeu', 'pause', 'mort', 'panneau', 'nuit'].includes(etat)) { terre.dessiner(dt, etat === 'jeu'); dessinerManche(); }
+  if (surTerre() && !['titre', 'choix', 'editeur'].includes(etat)) { merVue = false; terre.dessiner(dt, etat === 'jeu'); dessinerManche(); }
   else if (etat === 'jeu' || etat === 'pause' || etat === 'mort') dessinerMonde();
   else if (etat === 'editeur') dessinerEditeur(dt);
-  else if (etat === 'cinema') { tCinema += dt; D.dessinerBond(c, L, H, partie.corps, tCinema / 4, t); if (tCinema > 4.2) ecranFin(); }
-  else if (etat === 'fin') D.dessinerBond(c, L, H, partie.corps, 2, t);
+  else if (etat === 'cinema') percer(dt);
   else {
-    D.dessinerFond(c, L, H, t * 60, 0, 1, etat === 'titre' ? 2.2 : 1.6, t);
+    fond(t * 60, 0, 1, etat === 'titre' ? 3.4 : 2.6);
     if (etat === 'choix' && choix.social === 'bande') for (const [i, x, y] of [[1, 0.1, 0.2], [2, 0.33, 0.17], [3, 0.12, 0.82], [4, 0.33, 0.84]])
       D.dessinerBete(c, choix.corps, L * x, H * y + Math.sin(t * 1.4 + i) * 5, H * 0.075, t + i, { dir: Math.sin(t * 0.8 + i) * 0.15, humeur: 'normal', cligne: cligne(i), regard: { x: 1, y: 0 } });
     if (etat === 'choix') D.dessinerBete(c, choix.corps, L * 0.2, H * 0.5, H * (choix.social === 'bande' ? 0.12 : 0.15), t, { dir: Math.sin(t * 0.8) * 0.12, humeur: 'normal', cligne: cligne(1), regard: { x: 1, y: Math.sin(t) * 0.4 } });

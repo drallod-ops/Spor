@@ -7,7 +7,7 @@ import { HUMEUR_CLAN, SEUIL_AMI, SEUIL_CRAINTE, attitude } from './social.js';
 import { acteur, animer, imagePiece } from './betes.js';
 import { zoneDe } from './duel.js';
 import { creerScene } from './scene.js';
-import { des, ENCRE } from './dessin.js';
+import { des, dessinerBete, ENCRE } from './dessin.js';
 import { surFace } from './face.js';
 import { reactions } from './reactions.js';
 import { panneaux } from './panneaux.js';
@@ -39,16 +39,16 @@ export function ecranTerre(o) {
     S.portraits(R.chef, CORPS[R.chef], m.region, ['normal', 'content', 'peur']); S.portraits('commere', CORPS.commere, 'prairie', ['content', 'rire']);
     if (peint === signature) habiller(); else S.preparer(m.region, m.terrain, Object.fromEntries([['joueur', corpsJoueur(p.corps)], ...qui.map(e => [e, CORPS[e]])])); peint = signature; // rien n'a bougé : seul le joueur est repeint
   }
-  /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ou de voyager. */
-  async function entrer(nouvelles = null) {
+  /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ou de voyager ; cellule = son corps de nageur, s'il sort tout juste de l'eau. */
+  async function entrer(nouvelles = null, cellule = null) {
     const p = o.partie, R = REGIONS[p.terre.region];
     if (!S) { S = creerScene($('scene')); if (!S) return o.impossible(); }
-    o.aller('nuit'); await rideau(p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, `Jour ${p.terre.jour}`);
+    o.aller('nuit'); $('nuit').classList.toggle('aube', !!cellule); await rideau(cellule ? 'La terre ferme' : p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, cellule ? 'Respire un grand coup…' : `Jour ${p.terre.jour}`);
     if (o.partie !== p) { lever(); return; } // on a quitté entre-temps
     if (p.perdue && !Number.isFinite(p.perdue.x)) p.perdue = null;
     o.monde = T.creerMonde(p); acteurs = new WeakMap(); taille(L, H); peindre(o.monde); remise(); camera(o.monde, 0);
     Son.ambiance(p.terre.niveau, p.terre.region); o.sauver(); lever();
-    if (nouvelles) P.matin(nouvelles); else o.aller('jeu');
+    if (cellule) { envol = { t: 0, k: 0, corps: cellule }; o.aller('cinema'); camera(o.monde, 0); if (calme.matches) atterrir(o.monde); } else if (nouvelles) P.matin(nouvelles); else o.aller('jeu');
   }
   /** Le joueur a changé de corps : il faut le repeindre. brouillon = vite fait, pendant qu'on modèle ; sauf = pièce tenue hors du corps. */
   function habiller(brouillon = false, sauf = -1) { const k = corpsJoueur(o.partie.corps); S.habiller('joueur', { ...k, fin: !brouillon, pieces: k.pieces.filter((_, i) => i !== sauf) }); }
@@ -74,9 +74,37 @@ export function ecranTerre(o) {
       const pres = m.prise || m.danse || m.choix, s = pres ? H * 0.15 : max(H * 0.0975, L * 0.04) / m.st.vue;
       b = { x: j.x + j.vx * (m.prise ? 0.32 : 0.24) + (m.prise ? 0 : j.sens * 0.7), y: j.y + j.vy * 0.12, s, hz: H * 0.2, d: pres ? 11 : 14, h: H * 0.47 / s };
       if (m.final && !m.danse) { b.y -= 0.6; }
+      if (envol) { b.s = H * 0.112; b.h = H * 0.47 / b.s; b.x = j.x + (envol.fini ? L * 0.23 / b.s : envol.pose ? 0 : 5 * (envol.k - 1)); }
       const l = L / 2 / s - 3; b.x = borne(b.x, l, LT - l); b.y = min(b.y, HT - 2.5);
     }
     cam.x += (b.x - cam.x) * k(face ? 6 : 5); cam.y += (b.y - cam.y) * k(5); for (const q of ['s', 'hz', 'h', 'd']) cam[q] += (b[q] - cam[q]) * k(face ? 5 : 3.6);
+  }
+
+  // ───────────── L'arrivée : elle jaillit de la mer et touche terre pour la première fois ─────────────
+
+  let envol = null;
+  const DEPART = 8.4, ELAN = 0.85, VOL = 1.5; // distance du saut, attente avant le jaillissement, durée du vol
+  function atterrir(m) { // fin du vol : la voilà sur ses pattes
+    const j = m.joueur; envol.pose = envol.t || 0.01; Son.jouer('aterre'); secousse = 1; S.particule({ type: 'lueur', x: j.x, y: j.y, z: 0.7, r: 4.5, vie: 0.5, coul: '#fffbe0' }); outils.onde({ x: j.x, y: j.y }, 4, '#fff3cf');
+    for (let i = 0; i < 16; i++) S.particule({ type: 'poudre', x: j.x + (random() - 0.5), y: j.y + 0.1, z: 0.1, vx: (random() - 0.5) * 7, vz: 0.6 + random(), vie: 0.8, r: 0.9, coul: '#ffe9b8', alpha: 0.75, frein: 2 });
+  }
+  function jaillir(m, dt) {
+    if (envol.fini) return; const j = m.joueur, e = envol, avant = e.t, x0 = j.x - DEPART; e.t += dt;
+    const passe = t => avant < t && e.t >= t, eau = (n, v) => { for (let i = 0; i < n; i++) S.particule({ type: i % 3 ? 'etincelle' : 'poudre', x: x0 + (random() - 0.5) * 1.4, y: j.y + random() * 0.4, z: 0.1, vx: (random() - 0.35) * v * 0.7, vz: v * (0.5 + random() * 0.7), g: 9, vie: 0.9 + random() * 0.5, r: i % 3 ? 0.3 + random() * 0.3 : 0.8, coul: i % 2 ? '#e8fbff' : '#8fe0f2', va: 5 }); };
+    if (!e.pose) {
+      if (random() < dt * 14) S.particule({ type: 'onde', x: x0 + (random() - 0.5) * 0.6, y: j.y, r: 1.2 + random(), coul: '#ffffff', vie: 0.7 });
+      if (passe(ELAN)) { Son.jouer('bond'); Son.jouer('secoue'); eau(34, 7); outils.onde({ x: x0, y: j.y }, 5, '#ffffff'); secousse = 0.6; }
+      const u = borne((e.t - ELAN) / VOL, 0, 1); e.k = u + 0.09 * sin(u * 2 * PI); if (u > 0 && u < 0.5 && random() < dt * 30) S.particule({ type: 'etincelle', x: x0 + DEPART * e.k, y: j.y, z: sin(e.k * PI) * 4.3, vz: 0, g: 8, vie: 0.7, r: 0.3, coul: '#bff0ff' }); // il ralentit tout en haut
+      if (u >= 1) atterrir(m);
+    } else {
+      const s = e.t - e.pose; if (passe(e.pose + 0.75)) { Son.jouer('niveau'); for (let i = 0; i < 26; i++) S.particule({ type: i % 4 ? 'etincelle' : 'coeur', x: j.x + (random() - 0.5) * 3, y: j.y + 0.2, z: 1.5 + random() * 1.5, vx: (random() - 0.5) * 3, vz: 1.5 + random() * 2.5, g: 3, vie: 1.4, r: 0.35, coul: ['#ffd257', '#ff8fb5', '#8fe0f2', '#a5ec9c'][i % 4], va: 4 }); }
+      if (s > (calme.matches ? 0.5 : 2.4)) { e.fini = true; o.arriver(); }
+    }
+  }
+  function dessinerVol(m) {
+    const e = envol, j = m.joueur; if (e.t < ELAN) return;
+    const z = k => sin(k * PI) * 4.3, [X, Y, s] = S.vue(j.x - DEPART * (1 - e.k), j.y, z(e.k) + 0.4), [X2, Y2] = S.vue(j.x - DEPART * (1 - e.k - 0.01), j.y, z(e.k + 0.01) + 0.4);
+    dessinerBete(c, e.corps, X, Y, j.r * s * 0.62, o.t * 1.6, { dir: Math.atan2(Y2 - Y, X2 - X), humeur: 'content', regard: { x: 1, y: 0.2 }, ouvre: 1, etire: 0.1 });
   }
 
   // ───────────── Donner vie aux bêtes ─────────────
@@ -86,6 +114,7 @@ export function ecranTerre(o) {
     const j = m.joueur, d = m.duel, moi = b === j, e = { vx: b.vx, vy: b.vy, sens: b.sens, r: b.r, humeur: 'normal', regard: { x: b.sens, y: 0 }, px: 0, py: 0, saut: 0, geste: b.geste, bouche: b.bouche ?? 0, dx: 0 };
     const vers = q => { e.regard = { x: q.x - b.x, y: (q.y - b.y) * 0.4 }; };
     if (moi) {
+      if (envol) { const s = envol.pose ? envol.t - envol.pose : 0; e.saut = max(0, 0.5 - s * 3); e.humeur = s < 0.75 ? 'surpris' : 'content'; e.regard = s < 0.75 ? { x: 0.5, y: 1 } : { x: 1, y: -0.2 }; if (s > 0.8) e.geste = 'danse'; return e; }
       if (m.mort) { e.ko = true; e.vx = e.vy = 0; return e; }
       if (d) return moiEnFace(m, d, b, e);
       if (m.prise) { const q = m.prise, M = S.squelette(cle(q.b)), z = { haut: [0, 1], bas: [0, -1], gauche: [-0.9, 0], droite: [0.9, 0] }; e.saut = (M?.haut ?? 1) * 0.62 * q.b.r / b.r + abs(sin(o.t * 11)) * 0.08; const g = geste(); e.px = (g?.x ?? 0) * b.sens; e.py = g?.y ?? 0; e.humeur = 'surpris'; e.vx = e.vy = 0; if (q.pause > 0 && z[q.avant]) e.humeur = 'content'; return e; }
@@ -165,7 +194,7 @@ export function ecranTerre(o) {
       else if (b.mode === 'dort') icones.push({ g: 'zzz', x: b.x + 0.5 * b.sens, y: b.y, z: haut + 0.1 + 0.12 * sin(o.t * 2), k: 0.4 });
       else if (!m.duel && b.role === 'clan' && !b.enfant && !b.fuite && dist(b, j) < 9 && (b.ami || b.plie)) icones.push({ g: PICTO_CLAN[b.ami ? 'ami' : 'plie'], x: b.x, y: b.y, z: haut + 0.1, k: 0.26, alpha: 0.9 });
     }
-    const moi = vivant(m, j, dt); betes.push(moi);
+    const moi = vivant(m, j, dt); betes.push(moi); if (envol && !envol.pose) { moi.alpha = 0; objets.push({ g: 'coquille', alpha: 0, x: j.x - DEPART * (1 - envol.k), y: j.y, l: 2.4 }); } // l'ombre de la nageuse court sur le sol
     if (j.porte && !m.duel && !m.mort) { const M = S.squelette('joueur'), [bx, by] = M.dos[6]; objets.push({ g: j.porte.g, x: j.x + (bx + 0.1) * j.r * moi.a.sens, y: j.y + 0.08, z: max(0, (M.sol - by + moi.a.py * 0.25 + moi.a.saut) * j.r - 0.42), k: 0.5, devant: 0.1 }); }
     if (visible(T0, 5) && !m.final) objets.push({ g: 'taniere', x: T0.x, y: T0.y - 1, k: 0.82, l: 3.4 });
     for (const f of m.objets) if (visible(f) && !(m.duel && f.y > m.duel.centre.y + 0.3)) objets.push({ g: f.g, x: f.x, y: f.y, z: f.h, k: f.g === 'gibier' ? 0.6 : 0.56, lueur: f.vole || f.g === 'perle' || f.g === 'coquille' ? '#ffe07a' : undefined });
@@ -368,7 +397,7 @@ export function ecranTerre(o) {
   /** Une image complète. dt = temps écoulé ; actif = le jeu tourne. */
   function dessiner(dt, actif = true) {
     const m = o.monde; if (!m || !S || !peint) return; if (actif) mesurer(dt); tSaut = max(0, tSaut - dt); tChante = max(0, tChante - dt); tFente = max(0, tFente - dt); secousse = max(0, secousse - dt * 4);
-    const lent = ralenti > 0 ? dt * 0.3 : dt; camera(m, dt); S.rendre(composer(m, lent)); c.clearRect(0, 0, L, H); if (actif || m.mort) surcouche(m, dt);
+    const lent = ralenti > 0 ? dt * 0.3 : dt; if (actif) envol = null; if (envol) jaillir(m, dt); camera(m, dt); S.rendre(composer(m, lent)); c.clearRect(0, 0, L, H); if (envol && !envol.pose) dessinerVol(m); if (actif || m.mort) surcouche(m, dt);
   }
 
   // L'éditeur : la bête seule, de profil, au milieu de la zone libre

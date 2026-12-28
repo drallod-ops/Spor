@@ -1,6 +1,6 @@
 // Bêtes de la terre ferme. Chaque bête est peinte une seule fois (pelage, ombres, motifs, pièces),
 // puis son image est articulée et déformée en direct : marche, posture, regard, humeur.
-import { melange, des, ovale, rond } from './dessin.js';
+import { melange, des, encreDe, ovale, rond, ton } from './dessin.js';
 import { rgb } from './gl.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, PI, sqrt, atan2, hypot, floor, round } = Math;
@@ -8,17 +8,7 @@ const borne = (v, a, b) => max(a, min(b, v)), lisse = (a, b, v) => { const k = b
 const vers = (v, but, k) => v + (but - v) * k;
 const toile = (l, h) => Object.assign(document.createElement('canvas'), { width: Math.ceil(l), height: Math.ceil(h) });
 const EP = 0.042; // épaisseur du trait, en unités de corps
-const memo = new Map();
-/** Change une couleur comme un peintre : k > 0 vers la lumière (plus chaude), k < 0 vers l'ombre (plus froide), sans la griser. */
-export function ton(hex, k) {
-  const cle = hex + k.toFixed(2); let v = memo.get(cle); if (v) return v;
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), M = max(r, g, b), m = min(r, g, b), d = M - m; let l = (M + m) / 2, s = d ? d / (1 - abs(2 * l - 1)) : 0, h = d ? (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : k > 0 ? 50 : 250;
-  const but = k > 0 ? 50 : 262, ec = ((but - h + 540) % 360) - 180, q = abs(k); h = (h + borne(ec, -60, 60) * 0.34 * q + 360) % 360; s = min(1, k > 0 ? s * (1 + 0.1 * q) : s * (1 + 0.12 * q) + 0.07 * q); l = k > 0 ? l + (1 - l) * 0.72 * q : l * (1 - 0.62 * q);
-  const c = (1 - abs(2 * l - 1)) * s, x = c * (1 - abs((h / 60) % 2 - 1)), o = l - c / 2, [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-  v = '#' + [R, G, B].map(n => round(borne(n + o, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); if (memo.size > 2000) memo.clear(); memo.set(cle, v); return v;
-}
 const clarte = h => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.6 + parseInt(h.slice(5, 7), 16) * 0.1;
-const encreDe = corps => corps.encre ?? melange(ton(melange(corps.c1, corps.c2, 0.6), -0.95), '#1a0f38', 0.55);
 
 // ───────────── Le dos : 7 points [x, y, rayon], de la croupe (0) au museau (6) ─────────────
 function dosA(dos, u) {

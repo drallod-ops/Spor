@@ -1,7 +1,7 @@
 // Décors peints des quatre régions : arbres, rochers, champignons, cabanes, lointains, objets à ramasser.
 // Tout est peint une fois au chargement, au pinceau (Canvas 2D), lumière en haut à gauche.
-import { des, ovale, rond } from './dessin.js';
-import { ranger, ton } from './betes.js';
+import { des, ovale, rond, ton } from './dessin.js';
+import { ranger } from './betes.js';
 import { ambiance } from './gl.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, PI, sqrt, floor } = Math;

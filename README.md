@@ -8,21 +8,31 @@ Sur iPhone : ouvrir le lien dans Safari, bouton Partager, puis « Sur l'écran d
 
 Quatre façons de jouer : algues ou viande, seule ou en bande. Un carnivore traque des proies qui l'entendent venir ; un herbivore se cache, broute et conquiert des jardins gardés. Pour évoluer, il faut chanter, trouver un partenaire et pondre.
 
-Ensuite, la terre ferme : une bête à pattes, vue de profil. Les combats se jouent au bon moment (toucher quand les deux cercles se rejoignent), l'amitié en imitant les gestes de l'autre. Chaque région est tenue par une espèce à charmer ou à dominer.
+Ensuite, la terre ferme et ses quatre régions, chacune tenue par une espèce à charmer ou à dominer, jusqu'au Grand Rassemblement.
+
+- **Face-à-face** : l'autre annonce son geste, on répond du pouce. Vers le haut, on impressionne ; vers le bas, on apaise ; vers l'avant, on frappe ; vers l'arrière, on esquive ; toucher en rythme, c'est chanter.
+- **Rapports sociaux** : chaque habitant a un prénom, un caractère, une confiance et une crainte. Il se souvient de ce qu'il a vu et le raconte aux autres ; on peut rattraper une rumeur avant qu'elle n'arrive au village.
+- **Conséquences** : alliés, vassaux, ennemis ou disparus, les espèces croisées ne seront pas les mêmes dans la suite de l'aventure.
 
 ## Où en est le jeu
 - [x] 1. Cellule
-- [ ] 2. Créature (en cours : première région sur quatre, la Grande Prairie)
+- [x] 2. Créature : Grande Prairie, Bois Murmure, Crocs Rouges, Marais aux Échanges, Grand Rassemblement
 - [ ] 3. Tribu
 - [ ] 4. Civilisation, puis nouvelle planète
 
 ## Fichiers
-- `sim.js` : règles de la cellule, pièces des deux phases, sauvegarde
-- `terre.js` : règles de la terre ferme
-- `dessin.js`, `dessin-terre.js` : tous les dessins
-- `main.js` : écrans, commandes, éditeur
-- `main-terre.js` : affichage et boutons de la terre ferme
-- `son.js` : bruitages et musique
-- `test.mjs`, `test-terre.mjs` : vérifications automatiques (`node test.mjs`, `node test-terre.mjs`)
+Règles, sans affichage :
+- `sim.js` : la cellule, les pièces des deux phases, la sauvegarde
+- `terre.js` : la terre ferme ; `social.js` : confiance, crainte, rumeurs ; `duel.js` : face-à-face ; `regions.js` : les quatre cartes ; `especes.js` : les habitants
+
+Écrans et commandes :
+- `main.js` : écrans, cellule, éditeur ; `main-terre.js` : terre ferme ; `face.js` : face-à-face
+- `reactions.js` : ce que le jeu montre quand il se passe quelque chose ; `panneaux.js` : carnet, carte, conversations ; `son.js` : bruitages, voix et musique
+
+Dessin :
+- `gl.js` : pinceau et lumières ; `scene.js` : le monde vu en profondeur ; `decor.js` : paysages et objets ; `betes.js` : les bêtes et leurs mouvements
+- `mer.js` : l'eau ; `dessin.js` : les bêtes et aliments de la cellule
+
+Vérifications : `node test.mjs` (cellule), `node test-terre.mjs` (terre ferme, avec `robot.mjs` qui joue toute la partie).
 
 Aucune bibliothèque ni étape de fabrication : les fichiers sont servis tels quels par GitHub Pages.

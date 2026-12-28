@@ -199,11 +199,8 @@ export function ecranTerre(o) {
     for (const k of m.carcasses) if (visible(k)) objets.push({ g: 'gibier', x: k.x, y: k.y, k: 0.55 + 0.5 * k.r * (0.45 + 0.55 * k.reste / k.max), l: 1.6 });
     if (m.capsule && visible(m.capsule)) objets.push({ g: 'coquille', x: m.capsule.x, y: m.capsule.y, z: 0.1 + 0.08 * sin(o.t * 2), k: 0.85, lueur: '#ffe07a' });
     if (p.perdue && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, alpha: 0, lueur: '#ff8fc0' });
-    // Les fruits se voient dans l'arbre, les baies sur le buisson : on sait où aller
-    for (const a of m.terrain.arbres) if (a.n > 0 && visible(a, 6)) { const g = S.decor(a.e.t), h = g.h * a.e.k, w = g.l * a.e.k; for (let i = 0; i < a.n; i++) { const u = des(a.x, i, 3) - 0.5, v = des(a.y, i, 7); objets.push({ g: m.R.fruits[i % m.R.fruits.length], x: a.e.x + u * w * 0.62, y: a.e.y + 0.03, z: h * (0.42 + 0.26 * v), k: a.geant ? 0.62 : 0.46, a: sin(o.t * 1.5 + i) * 0.12, l: 0.01 }); } }
-    if (m.st.plantes) for (const a of m.terrain.buissons) if (a.n > 0 && visible(a)) for (let i = 0; i < a.n; i++) objets.push({ g: 'baies', x: a.e.x + (des(a.x, i, 1) - 0.5) * 1.5, y: a.e.y + 0.05, z: 0.18 + des(a.y, i, 2) * 0.62, k: 0.34, l: 0.01 });
     for (let i = secoues.length - 1; i >= 0; i--) { const a = secoues[i]; a.choc = max(0, a.choc - dt * 1.5); if (!a.choc) secoues.splice(i, 1); }
-    const f = calme.matches ? 0 : secousse; return { cam: { ...cam, x: cam.x + sin(o.t * 71) * f * 0.1, hz: cam.hz + cos(o.t * 83) * f * 6 }, betes, objets, icones, heros: j, moi, dt, fermer: m.duel ? 1 : 0 };
+    const f = calme.matches ? 0 : secousse; return { cam: { ...cam, x: cam.x + sin(o.t * 71) * f * 0.1, hz: cam.hz + cos(o.t * 83) * f * 6 }, betes, objets, icones, heros: j, moi, dt, fermer: m.duel ? 1 : 0, fruits: m.R.fruits, baies: m.st.plantes && ['baies'] };
   }
 
   // ───────────── Par-dessus la scène ─────────────

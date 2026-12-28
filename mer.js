@@ -12,8 +12,8 @@ const EAUX = [
   { haut: '#3c3bab', bas: '#17133f', fond: '#6f74ff', lum: '#8fb4ff', net: 0.36, rais: 0.55, vif: 1 },
   { haut: '#2f60c4', bas: '#152666', fond: '#6fa0ff', lum: '#9fd0ff', net: 0.4, rais: 0.8, vif: 0.7 },
   { haut: '#1f8dcb', bas: '#113b82', fond: '#7fc4ff', lum: '#b8ecff', net: 0.42, rais: 0.95, vif: 0.35 },
-  { haut: '#1fb0c6', bas: '#0f5f94', fond: '#92dcf2', lum: '#d2fff6', net: 0.45, rais: 1.05, vif: 0.12 },
-  { haut: '#4fd6cf', bas: '#1a86b0', fond: '#b4eef0', lum: '#fff4d2', net: 0.5, rais: 1.1, vif: 0 },
+  { haut: '#2ba6d8', bas: '#0f5a9c', fond: '#8cd0ff', lum: '#d2fff6', net: 0.45, rais: 1.05, vif: 0.12 },
+  { haut: '#62dce4', bas: '#2a98cc', fond: '#c4f2ff', lum: '#fff4d2', net: 0.46, rais: 1.1, vif: 0 },
 ];
 
 const PLEIN = `#version 300 es

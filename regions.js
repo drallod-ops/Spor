@@ -149,6 +149,7 @@ export function creerTerrain(region, graine) {
   if (region === 'marais') for (const e of T.eaux) for (let i = 0; i < 12; i++) { const a = hasard() * 6.283, q = Math.sqrt(hasard()) * 0.82; pose(`nenu${1 + Math.floor(hasard() * 3)}`, e.x + Math.cos(a) * e.a * q, e.y + Math.sin(a) * e.b * q, 0.9 + hasard() * 0.4); }
   if (region === 'marais') for (const [x, y] of [[54, 55.6], [101, 60]]) pose('racine', x, y, 1.1, { m: 1 });
   const S = region === 'crocs' ? SOLIDE_CROCS : SOLIDE;
+  for (const a of [...T.arbres, ...T.buissons]) a.e.a = a; // le dessin sait combien de fruits il reste
   for (const e of T.decor) { const r = (e.gros === 4 ? 1.1 : (S[e.t] ?? 0) * (e.k ** 0.7)); if (r) T.solides.push({ x: e.x, y: e.y, r }); }
   T.decor.sort((a, b) => a.y - b.y);
   return T;

@@ -214,8 +214,8 @@ export function ranger(morceaux, ppu, taille, haut = taille) {
     if (x + b.l + M > taille) { x = M; y += h + M; h = 0; }
     if (y + b.h > haut) { console.warn('page trop petite', b.cle); break; }
     if (b.image) c.drawImage(b.image, x, y);
-    else { c.save(); c.beginPath(); c.rect(x, y, b.l, b.h); c.clip(); c.setTransform(ppu * b.k, 0, 0, ppu * b.k, x + b.m.px * ppu * b.k, y + b.m.py * ppu * b.k); b.m.f(c); c.restore(); }
-    g[b.cle] = { u0: x / taille, v0: y / haut, u1: (x + b.l) / taille, v1: (y + b.h) / haut, x0: b.m ? -b.m.px : b.x0, y0: b.m ? -b.m.py : b.y0, l: b.m ? b.m.l : b.lu, h: b.m ? b.m.h : b.hu };
+    else { c.save(); c.beginPath(); c.rect(x, y, b.l, b.h); c.clip(); c.setTransform(ppu * b.k, 0, 0, ppu * b.k, x + b.m.px * ppu * b.k, y + b.m.py * ppu * b.k); c.boules = null; b.m.f(c); c.restore(); }
+    g[b.cle] = { boules: c.boules, u0: x / taille, v0: y / haut, u1: (x + b.l) / taille, v1: (y + b.h) / haut, x0: b.m ? -b.m.px : b.x0, y0: b.m ? -b.m.py : b.y0, l: b.m ? b.m.l : b.lu, h: b.m ? b.m.h : b.hu };
     x += b.l + M; h = max(h, b.h);
   }
   return { toile: A, g, plein: (y + h) / haut };

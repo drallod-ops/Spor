@@ -107,7 +107,9 @@ export function creerScene(toile) {
       const d = pro(e.y); P.raz(); P.brume = brume(d);
       if (type === 0) {
         const g = D[e.t], grand = g.h * e.k > 2.6; if (grand && heros && e.y > heros.y + 0.3 && d < pro(heros.y)) { const [x, y, s] = vue(e.x, e.y), [hx, hy] = vue(heros.x, heros.y, 0.8); if (abs(x - hx) < g.l * e.k * s * 0.42 && hy > y - g.h * e.k * s) P.alpha = 0.2; } if (d < 6) P.alpha *= borne((d - 1.6) / 3, 0, 1);
-        if (e.teinte) P.teinte = rgb(e.teinte); image(DECOR, g, e.x, e.y, e.k * (1 + (e.choc ?? 0) * 0.04), { vent: /^(arbre|geant|buisson|roseaux|totem)/.test(e.t) && region !== 'crocs' ? vent(e.x, e.y, e.p) * 0.55 * g.h * 0.25 + (e.choc ?? 0) * sin(t * 34) * 0.12 : 0, miroir: e.m ?? 1 });
+        if (e.teinte) P.teinte = rgb(e.teinte); const v = /^(arbre|geant|buisson|roseaux|totem)/.test(e.t) && region !== 'crocs' ? vent(e.x, e.y, e.p) * 0.55 * g.h * 0.25 + (e.choc ?? 0) * sin(t * 34) * 0.12 : 0; image(DECOR, g, e.x, e.y, e.k * (1 + (e.choc ?? 0) * 0.04), { vent: v, miroir: e.m ?? 1 });
+        const l = e.a?.n > 0 && d < dMax && (e.a.geant === undefined ? V.baies : V.fruits), F = g.boules; // dans le feuillage, ils bougent et s'effacent avec lui
+        if (l && F) for (let i = 0; i < e.a.n; i++) { const [bx, by, br] = F[(floor(e.p) + i) % F.length], a = des(e.p, i, 3) * PI, q = br * (0.25 + 0.5 * des(e.p, i, 7)), y = by + sin(a) * q; image(OBJETS, G[l[i % l.length]], e.x + ((bx + cos(a) * q) * (e.m ?? 1) + v * y / g.y0) * e.k, e.y, e.a.geant ? 0.62 : e.a.geant === false ? 0.46 : 0.34, { z: max(0.06, -y * e.k - 0.15), a: sin(t * 1.5 + i) * 0.12 }); }
         const q = LUEURS[e.t]; if (q && (amb.nuit || e.t === 'racine')) lueur(e.x, e.y, q[2] * e.k, q[1] * e.k * 0.8, q[0], 0.26 + 0.06 * sin(t * (e.t === 'racine' ? 9 : 1.6) + e.p));
       } else if (type === 1) {
         const q = pages[e.p], [x, y, s] = vue(e.x, e.y); if (e.aura) { lueur(e.x, e.y, 0.75 * e.r, 1.9 * e.r, e.aura, 0.42); P.raz(); P.brume = brume(d); }

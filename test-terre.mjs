@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as S from './sim.js';
 import * as T from './terre.js';
-import { NATURE, ORDRE, REGIONS } from './regions.js';
+import { creerTerrain, NATURE, ORDRE, REGIONS } from './regions.js';
 import { nouveauJour } from './social.js';
 import { ameliorer, robot } from './robot.mjs';
 
@@ -16,6 +16,9 @@ function nouvelle(regime, social, g = 5, ...ids) {
 /** Laisse passer le temps ; jouer(m) = ce que fait le doigt. Renvoie tout ce qui s'est passé. */
 function attendre(m, s, jouer = () => rien, fin = () => false) { const vus = []; for (let t = 0; t < s && !fin(vus); t += dt) { T.pas(m, dt, jouer(m, dt)); vus.push(...T.gerer(m)); } return vus; }
 const placer = (b, o, x = 0, y = 0) => Object.assign(b, { x: o.x + x, y: o.y + y, vx: 0, vy: 0 });
+
+// À l'arrivée et à la tanière, aucun arbre ne bouche la vue
+for (const r of ORDRE) for (let g = 1; g <= 12; g++) { const C = creerTerrain(r, g * 7919); for (const p of [C.arrivee, C.taniere]) assert(!C.decor.some(e => e.t.startsWith('arbre') && Math.abs(e.x - p.x) < 3 && e.y > p.y && e.y < p.y + 7), `${r} ${g} : vue bouchée`); }
 
 // Sortie de l'eau : chaque pièce a sa version terrestre, rien ne se perd ; un fichier trafiqué ne casse rien
 {

@@ -134,7 +134,8 @@ export function creerTerrain(region, graine) {
   };
   const pose = (t, x, y, k = 1, plus = {}) => { const e = { t, x, y, k, m: hasard() < 0.5 ? -1 : 1, ...plus }; T.decor.push(e); return e; };
   const loinDe = (x, y, d) => T.decor.every(q => Math.abs(q.x - x) > d || Math.hypot(q.x - x, q.y - y) > d + (q.gros ?? 0));
-  const calme = (x, y, d) => [C.village, C.carrefour, C.taniere, C.arrivee, C.arene].every(p => !p || Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);
+  const lieux = [C.village, C.carrefour, C.taniere, C.arrivee, C.arene].filter(Boolean), calme = (x, y, d) => lieux.every(p => Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);
+  const cache = (x, y) => lieux.some(p => Math.abs(x - p.x) < (p.r ?? 2.5) + 1.5 && y > p.y && y - p.y < (p.r ?? 2.5) + 5); // un arbre ici boucherait la vue
 
   for (const [t, dx, dy, k] of C.maisons) pose(t, C.village.x + dx, C.village.y + dy, k, { m: 1 });
   for (const [x, y] of C.arches ?? []) { pose('arche', x, y, 1, { m: 1, gros: 3 }); T.solides.push({ x: x - 2.7, y, r: 1 }, { x: x + 2.7, y, r: 1 }); }
@@ -142,7 +143,7 @@ export function creerTerrain(region, graine) {
   // Bosquets, puis petites choses éparses
   for (let i = 0, n = 0; i < 160 && n < C.nb * 0.55; i++) {
     const cx = entre(4, L - 4), cy = entre(3, H - 3);
-    for (let j = 0; j < 6; j++) { const x = borne(cx + entre(-6, 6), 2, L - 2), y = borne(cy + entre(-4, 4), 1.5, H - 1.5); if (T.sol(x, y) === 'herbe' && calme(x, y, 1.6) && loinDe(x, y, 2.7)) { const t = choix(C.boises), e = pose(t, x, y, 0.82 + hasard() * 0.42); n++; if (C.fruitiers.includes(t) && hasard() < 0.4) T.arbres.push({ x, y, geant: false, n: 3, max: 3, t: 0, r: 0.8, e }); } }
+    for (let j = 0; j < 6; j++) { const x = borne(cx + entre(-6, 6), 2, L - 2), y = borne(cy + entre(-4, 4), 1.5, H - 1.5); if (T.sol(x, y) === 'herbe' && calme(x, y, 1.6) && !cache(x, y) && loinDe(x, y, 2.7)) { const t = choix(C.boises), e = pose(t, x, y, 0.82 + hasard() * 0.42); n++; if (C.fruitiers.includes(t) && hasard() < 0.4) T.arbres.push({ x, y, geant: false, n: 3, max: 3, t: 0, r: 0.8, e }); } }
   }
   for (let i = 0, n = 0; i < 900 && n < C.nb * 0.45; i++) { const x = entre(3, L - 3), y = entre(2, H - 2); if (T.sol(x, y) === 'herbe' && calme(x, y, 0.6) && loinDe(x, y, 1.9)) { pose(choix(C.petits), x, y, 0.8 + hasard() * 0.4); n++; } }
   for (let i = 0, n = 0; i < 700 && n < 34; i++) { const x = entre(14, L - 5), y = entre(4, H - 4); if (T.sol(x, y) === 'herbe' && calme(x, y, 1) && loinDe(x, y, 2.2) && T.buissons.every(b => Math.hypot(b.x - x, b.y - y) > 6.5)) { T.buissons.push({ x, y, r: 0.9, n: 5, max: 5, t: 0, e: pose(choix(C.buissons), x, y, 1.05) }); n++; } }

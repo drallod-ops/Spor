@@ -63,7 +63,7 @@ export function nouveauxPeuples() {
 /** Le peuple apprend la nouvelle ; répéter le même geste dans la journée impressionne de moins en moins. */
 export function apprendre(T, peuple, q, mult = 1) {
   const P = T.peuples[peuple], e = effet(peuple, q); if (!P || P.pop <= 0) return { c: 0, k: 0 };
-  const meme = P.s.find(o => o.a === q.a && o.j === T.jour), lasse = 1 / (1 + 0.35 * (meme?.x ?? 0));
+  const meme = P.s.find(o => o.a === q.a && o.j === T.jour), lasse = 1 / (1 + (meme?.n === q.n ? 0.4 : 0.15) * (meme?.x ?? 0));
   let c = e.c * mult * (e.c > 0 ? lasse : 1), k = e.k * mult * (e.k > 0 ? lasse : 1);
   // Après une trahison : trois beaux gestes, puis s'incliner devant le chef
   if (P.faute > 1 && c > 0) { c *= 0.35; if (['cadeau', 'sauver', 'petit', 'rendre', 'service', 'partager'].includes(q.a) && affinite(peuple, q.e) === 1) P.faute--; }

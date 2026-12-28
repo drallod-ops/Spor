@@ -39,9 +39,9 @@ export function stats(p) {
     plantes: n('bec') + n('trompe') > 0, viande: n('crocs') + n('trompe') > 0,
     force: (bouche + cornes) * (1 + 0.12 * n('grossespattes', 2)) * (solo ? 1.3 : 0.85),
     vitesse: (1 + 0.1 * n('longuespattes', 2)) * (1 - 0.06 * n('carapace', 2)) * (1 - 0.05 * n('grossespattes', 2)),
-    pvMax: 5 + (solo ? 2 : -1) + n('carapace', 2) + n('grossespattes', 1),
+    pvMax: 5 + (solo ? 2 : 0) + n('carapace', 2) + n('grossespattes', 1),
     recharge: 1.5 * (1 - 0.28 * n('ressorts', 2)), bond: (1 + 0.22 * n('ressorts', 2)) * MODES[p.social].bond,
-    vue: n('grandsyeux') ? 1.15 : n('tiges') ? 1.1 : n('petitsyeux') ? 1 : 0.85,
+    lecture: n('grandsyeux') ? 1.14 : 1, vue: n('grandsyeux') ? 1.15 : n('tiges') ? 1.1 : n('petitsyeux') ? 1 : 0.85,
     panache: 0.1 * n('cornes', 2) + 0.09 * n('grossespattes', 2) + 0.06 * n('carapace', 2) + 0.05 * n('crocs', 1) + 0.04 * n('plumes', 1),
     esquive: 1 + 0.4 * n('queue', 1), bras: n('bras') > 0, plumes: n('plumes') > 0, oreilles: n('oreilles') > 0, alerte: n('tiges') > 0,
     carapace: n('carapace') > 0, poison: n('poison') > 0, electrique: n('electrique') > 0,
@@ -123,7 +123,7 @@ const presDe = (m, o, d) => membres(m).filter(b => dist(b, o) < d);
 
 function peupler(m) {
   const { joueur: j, partie: p, terrain: ter, R } = m, T = p.terre, P = T.peuples[R.rodeur];
-  const ici = m.betes.filter(b => b.role === 'chasseur' && !b.poste).length, loinDe = o => dist(o, j) > 24 && dist(o, T.taniere) > 13 && dist(o, ter.village) > 17 && dist(o, ter.carrefour) > 9 && ter.sol(o.x, o.y) !== 'eau';
+  const ici = m.betes.filter(b => b.role === 'chasseur' && !b.assaut).length, loinDe = o => dist(o, j) > 24 && dist(o, T.taniere) > 13 && dist(o, ter.village) > 17 && dist(o, ter.carrefour) > 9 && ter.sol(o.x, o.y) !== 'eau';
   const veut = Math.min(P.pop, 3 + +(T.niveau > 2) + famine(T, m.region));
   for (let n = ici, e = 0; n < veut && e < 30; e++) { const o = { x: 26 + m.alea() * (L - 32), y: 5 + m.alea() * (H - 10) }; if (loinDe(o)) { creerBete(m, R.rodeur, o.x, o.y); n++; } }
 }
@@ -205,7 +205,7 @@ export function pas(m, dt, e) {
   if (m.ordre?.fini) m.ordre = null;
   if (m.mort || m.duel || m.final) return;
   manger(m, dt); trouvailles(m, dt); situations(m, dt); cercle(m, dt);
-  if ((m.tPeuple = (m.tPeuple ?? 3) - dt) <= 0) { m.tPeuple = 3; peupler(m); semer(m); }
+  if ((m.tPeuple = (m.tPeuple ?? 3) - dt) <= 0) { m.tPeuple = 3; peupler(m); semer(m); champion(m); }
 }
 /** Un herbivore aimé d'un troupeau s'y fond : les rôdeurs ne le voient plus. */
 const amiDuTroupeau = m => m.betes.filter(b => b.role === 'proie' && dist(b, m.joueur) < 4.2 && m.partie.terre.peuples[b.espece].c >= 15).length >= 3;
@@ -277,7 +277,7 @@ function affoler(m, b, o) {
 }
 
 function vivre(m, b, dt) {
-  for (const k of ['repos', 'fuite', 'tMal', 'tFrappe', 'tSalut']) b[k] = Math.max(0, (b[k] ?? 0) - dt);
+  for (const k of ['repos', 'fuite', 'tMal', 'tFrappe', 'tSalut', 'boude']) b[k] = Math.max(0, (b[k] ?? 0) - dt);
   b.bouche = Math.max(0, b.bouche - dt * 3); b.geste = b.raconte > 0 ? 'psst' : null;
   if (b === m.prise?.b) return;
   if (b.allie) { vivreAllie(m, b, dt); return; }
@@ -328,8 +328,12 @@ function cercle(m, dt) { // au Bois Murmure : ne plus bouger, et laisser la lumi
 }
 function arene(m, b, gagne) { // aux Crocs Rouges : trois victoires dans l'arène
   const A = m.terrain.arene, P = peuple(m); if (!A || !gagne || dist(b, A) > A.r + 3 || P.rang >= 3) return;
-  P.rang++; evt(m, 'rang', { n: P.rang }); b.champion = false; b.poste = { x: m.terrain.village.x + (m.alea() - 0.5) * 9, y: m.terrain.village.y + 3 }; if (P.rang >= 3) { trouverCle(m, 'arene'); return; }
-  const l = m.betes.filter(o => o.role === 'clan' && !o.enfant && o !== b && !o.invite), c = l.find(o => !o.ami && !o.plie) ?? l[0]; if (c) { c.champion = true; c.poste = { x: A.x, y: A.y }; c.but = null; c.pv = c.pvMax = c.n.pv + P.rang * 2; }
+  P.rang++; evt(m, 'rang', { n: P.rang }); b.champion = false; b.poste = { x: m.terrain.village.x + (m.alea() - 0.5) * 9, y: m.terrain.village.y + 3 }; if (P.rang >= 3) trouverCle(m, 'arene'); else champion(m, b);
+}
+/** Il y a toujours quelqu'un dans l'arène, tant que l'épreuve n'est pas gagnée. */
+function champion(m, sauf = null) {
+  const A = m.terrain.arene, P = peuple(m); if (!A || P.cle || P.issue || m.betes.some(o => o.champion && !o.fini)) return;
+  const l = m.betes.filter(o => o.role === 'clan' && !o.enfant && !o.fini && o !== sauf && !o.invite), c = l.find(o => !o.ami && !o.plie) ?? l[0] ?? sauf; if (c && !c.fini) { c.champion = true; c.poste = { x: A.x, y: A.y }; c.but = null; c.pv = c.pvMax = c.n.pv + P.rang * 2; }
 }
 
 function vivreClan(m, b, dt) {
@@ -348,7 +352,9 @@ function vivreClan(m, b, dt) {
   const furieux = b.vengeur || (at === 'hostile' && P.k < 50 && b.role === 'clan' && !b.ami && dist(j, V) < V.r + 7);
   if (furieux && dj < (b.vengeur ? 40 : 9) && visible(m) > 0 && !j.protege && !b.repos) { b.mode = 'chasse'; if (!b.emo) emouvoir(b, 'colere', 'rogne', 1.5); vers(m, b, j, v * 0.98, 3, dt); return; }
   b.mode = 'balade';
-  if (at === 'terrifie' && !b.ami && b.role === 'clan' && dj < 5) { b.menace = j; b.fuite = 1; emouvoir(b, 'peur', 'larme', 1.4); return; }
+  if (at === 'terrifie' && !b.ami && b.role === 'clan' && dj < 5.5) { // qui court fait fuir ; qui marche les cloue sur place
+    if (!b.emo) emouvoir(b, 'peur', 'larme', 1.4); if (vitesse(j) > 3 && !j.cachee) { b.menace = j; b.fuite = 1; } else { b.geste = 'tremble'; regarder(b, j); stop(m, b, dt); } return;
+  }
   if (b.n.timide && !b.ami && b.role === 'clan' && !P.issue && dj < 7.5) {
     // « Un, deux, trois, soleil » : courir les effraie, rester tranquille les attire
     if (vitesse(j) > 3 && !j.cachee) { b.menace = j; b.fuite = 1.4; b.calme = 0; if (!b.emo) emouvoir(b, 'surpris', 'exclam', 1.2); if (!b.sursauts) { b.sursauts = 1; evt(m, 'sursaut', { b }); } return; }
@@ -367,7 +373,7 @@ function vivreEnfant(m, b, dt) {
   if (b.mode === 'suit') {
     b.attente = dj > 17 ? (b.attente ?? 0) + dt : 0;
     if (dj > 1.6) vers(m, b, j, Math.min(5, 2 + dj), 5, dt); else stop(m, b, dt);
-    if (b.attente > 14) { acte(m, 'abandon', b, { secret: false }); finSituation(m, false); b.mode = 'pleure'; }
+    if (b.attente > 14) { acte(m, 'abandon', b); finSituation(m, false); b.mode = 'pleure'; }
     if (dist(b, V) < V.r) { emouvoir(b, 'amour', 'coeur', 3); acte(m, 'petit', b); gagner(m, 22); evt(m, 'ramene', { b }); b.enfant = false; b.rentre = true; b.poste = { x: V.x + 2, y: V.y + 2.5 }; b.but = null; b.c = 60; dette(m, b); finSituation(m, true); }
     return;
   }
@@ -386,9 +392,9 @@ function vivreFauve(m, b, dt) {
   if (b.festin > 0) { b.festin -= dt; b.geste = 'mange'; stop(m, b, dt); return; }
   if ((b.tPense -= dt) <= 0) {
     b.tPense = 0.25;
-    const vis = visible(m), vue = (garde ? 5.5 : b.n.furtif ? 7.5 : 8.5) * vis, craintif = !garde && !b.poste && (P.k >= 45 || (p.bande >= 3 && arme(m)));
+    const vis = visible(m), vue = (garde ? 5.5 : b.n.furtif ? 8.5 : 10.5) * vis, craintif = !garde && !b.assaut && (P.k >= 45 || (p.bande >= 3 && arme(m)));
     let cible = null, best = b.cible ? 13 : 1e9;
-    if (!b.repos && b.poste?.fini !== undefined) { cible = b.poste.fini ? null : b.poste; if (!cible) b.poste = null; } // celui-ci attaque un villageois
+    if (b.assaut) { cible = b.assaut.fini ? null : b.assaut; if (!cible) b.assaut = null; } // celui-ci s'en prend à un villageois
     else if (!b.repos) for (const o of m.mort ? m.betes : [j, ...m.betes]) {
       if (!(o.joueur || o.allie || o.enfant) || o.role === 'partenaire' || (o.joueur && j.protege) || (craintif && o.role !== 'petit' && !o.enfant)) continue;
       const d = ecart(b, o) * (o.role === 'petit' ? 0.75 : 1); if (d < (b.cible ? Math.max(vue, vis ? 12 : 0) : vue) && d < best && (!garde || dist(o, b.arbre) < 9)) { best = d; cible = o; }
@@ -396,18 +402,21 @@ function vivreFauve(m, b, dt) {
     // L'équilibre de la région : les rôdeurs chassent aussi les troupeaux
     if (!cible && !garde && !b.repos && !b.repu && m.alea() < 0.03) { cible = m.betes.find(o => o.role === 'proie' && dist(o, b) < 14 && dist(o, j) < 40) ?? null; }
     else if (!cible && b.cible?.role === 'proie' && !b.cible.fini && dist(b, b.cible) < 16) cible = b.cible;
-    if (cible && !b.cible) { b.chasse = 0; if (cible.joueur || cible.allie) { evt(m, 'repere', { b, cible }); emouvoir(b, 'colere', 'exclam', 1.4); } }
+    if (cible && !b.cible) { b.chasse = 0; if (cible.joueur || cible.allie) { if (m.t - (b.vuA ?? -99) > 14) evt(m, 'repere', { b, cible }); b.vuA = m.t; emouvoir(b, 'colere', 'exclam', 1.4); } }
     if (!cible && b.cible === j) { evt(m, 'seme', { x: b.x, y: b.y }); emouvoir(b, 'surpris', 'question', 1.6); b.repos = 5; b.cap = Math.atan2(b.y - j.y, b.x - j.x); }
+    // Un rôdeur flaire ta trace de loin et remonte vers toi, sauf si tu te caches ou restes près d'un village
+    if (!cible && !garde && !b.repos && !craintif && vis && dj < 42 && !j.protege && dist(j, ter.village) > ter.village.r + 5 && dist(j, T.taniere) > 9 && m.alea() < 0.013) b.flair = 6 + m.alea() * 5;
     if (craintif && !cible && dj < 7 && !m.mort) { b.menace = j; b.fuite = 1.6; emouvoir(b, 'peur', 'larme', 1.4); }
     b.cible = cible;
   }
   if (b.cible) {
-    b.mode = 'chasse'; b.chasse += dt; vers(m, b, b.cible, v * (b.chasse > 5 && b.cible !== b.poste ? 0.85 : 1), 3, dt);
-    if (b.chasse > (b.cible === b.poste ? 40 : 9)) { b.cible = null; b.repos = 7; if (b.poste) b.poste = null; evt(m, 'seme', { x: b.x, y: b.y }); }
+    b.mode = 'chasse'; b.chasse += dt; vers(m, b, b.cible, v * (b.chasse > 5 && b.cible !== b.assaut ? 0.85 : 1), 3, dt);
+    if (b.chasse > (b.assaut ? 40 : 9)) { b.cible = b.assaut = null; b.repos = 7; evt(m, 'seme', { x: b.x, y: b.y }); }
     return;
   }
   b.mode = 'balade';
   if (garde) { const o = { x: b.arbre.x + 2.8, y: b.arbre.y + 1.9 }; if (dist(o, b) > 0.8) vers(m, b, o, 2, 3, dt); else { b.mode = 'dort'; stop(m, b, dt); } return; }
+  if ((b.flair = Math.max(0, (b.flair ?? 0) - dt)) && !j.cachee && !m.mort) { b.cap = Math.atan2(j.y - b.y, j.x - b.x) + Math.sin(m.t + b.r * 40) * 0.5; avancer(m, b, Math.cos(b.cap), Math.sin(b.cap), 2.9, 2, dt); return; }
   if (m.alea() < dt * 0.4) b.cap += (m.alea() - 0.5) * 2;
   const V = ter.village; if (b.x < 18 || b.x > L - 6 || b.y < 6 || b.y > H - 6 || dist(b, V) < 16 || dist(b, T.taniere) < 11 || dist(b, ter.carrefour) < 8) b.cap = Math.atan2(H / 2 - b.y + (b.y > V.y ? 14 : -14) * +(dist(b, V) < 20), (dist(b, V) < 20 ? b.x - V.x : 66 - b.x)) + (m.alea() - 0.5) * 0.6;
   avancer(m, b, Math.cos(b.cap), Math.sin(b.cap), 2, 2, dt);
@@ -544,6 +553,9 @@ function lancer(m, b, o = {}) {
   const j = m.joueur; Object.assign(j, { tapi: false, cachee: false, surprise: false });
   const fauve = b.role === 'chasseur', aide = fauve ? m.betes.filter(q => q !== b && ((q.role === 'proie' && q.n.cornu && m.partie.terre.peuples[q.espece].c >= 25) || (q.role === 'clan' && q.ami && q.car === 'brave')) && dist(q, j) < 9).length : 0;
   ouvrir(m, b, { ...o, soutien: (o.soutien ?? 0) + presDe(m, j, 10).length + Math.min(2, aide) });
+  // On se fait face là où il y a la place : ni dans l'eau, ni dans un arbre
+  const c = m.duel.centre, libre = (x, y) => [-2, 0, 2].every(d => m.terrain.sol(x + d, y) !== 'eau') && m.terrain.solides.every(s => Math.hypot(Math.max(0, Math.abs(s.x - x) - 2), s.y - y) > s.r + 0.8);
+  for (let i = 0; i < 40; i++) { const a = i * 2.4, d = i * 0.16, x = borne(c.x + Math.cos(a) * d, 8, L - 8), y = borne(c.y + Math.sin(a) * d, 5, H - 5); if (libre(x, y)) { m.duel.centre = { x, y }; break; } }
 }
 
 const dette = (m, b) => { const T = m.partie.terre; if (b.nom && b.role !== 'chef' && !T.dettes.some(q => q.n === b.nom)) { T.dettes.push({ n: b.nom, e: b.espece }); if (T.dettes.length > 5) T.dettes.shift(); } };
@@ -557,8 +569,8 @@ function secourir(m, d) {
 function apresDuel(m, issue) {
   const d = m.duel, { b } = d, { joueur: j, partie: p } = m, T = p.terre, P = T.peuples[clanDe(b.espece)], clan = b.role === 'clan', chef = b.role === 'chef', fauve = b.role === 'chasseur', s = m.situation;
   m.duel = null; j.protege = Math.max(j.protege, 1.8); j.tRechargeBond = 0.4; Object.assign(b, { cible: null, mode: 'balade', repos: 9, fuite: 0 });
-  const traitre = d.coups > 0 && (clan || chef) && !d.epreuve && (b.ami || P.issue === 'allie');
-  if (traitre) trahir(m, b); else if (d.coups && clan && !d.epreuve && !b.vengeur && issue !== 'aterre') acte(m, 'frapper', b);
+  const A = m.terrain.arene, sport = !!A && dist(b, A) < A.r + 3, traitre = d.coups > 0 && !sport && (clan || chef) && !d.epreuve && (b.ami || P.issue === 'allie');
+  if (traitre) trahir(m, b); else if (d.coups && clan && !sport && !d.epreuve && !b.vengeur && issue !== 'aterre') acte(m, 'frapper', b);
   if (m.final && chef) { trancherFinal(m, b, issue); return; }
   if (clan) arene(m, b, issue === 'ami' || issue === 'soumis' || issue === 'aterre');
   const partir = () => { b.menace = j; b.fuite = 4; };
@@ -585,6 +597,7 @@ function apresDuel(m, issue) {
   } else if (issue === 'fuir') {
     if (fauve) { b.cible = j; b.chasse = 0; b.repos = 0; j.protege = 1.2; } else if ((clan || chef) && d.combat) acte(m, 'fuir', b); else b.tSalut = 6;
     evt(m, 'abandon', { b, combat: d.combat });
+  } else if (issue === 'ennui') { b.c = borne(b.c - 5, -100, 100); b.boude = 40; emouvoir(b, 'degout', 'points', 3); evt(m, 'boude', { b });
   } else { // paix, lasse
     if (fauve) { b.repos = 35; gagner(m, 9); partir(); } else b.c = borne(b.c + 8, -100, 100);
     evt(m, 'lasse', { b });
@@ -689,7 +702,7 @@ function situations(m, dt) {
   const s = m.situation, V = m.terrain.village, j = m.joueur, P = peuple(m);
   if (s) {
     s.t += dt;
-    if (s.type === 'attaque' && (s.fauve.fini || !s.fauve.poste || s.fauve.fuite > 0) && !s.b.fini) { if (dist(j, s.fauve) < 16 || s.fauve.fini) sauvetage(m); else finSituation(m, false); return; }
+    if (s.type === 'attaque' && (s.fauve.fini || !s.fauve.assaut || s.fauve.fuite > 0) && !s.b.fini) { if (dist(j, s.fauve) < 16 || s.fauve.fini) sauvetage(m); else finSituation(m, false); return; }
     if (s.type === 'perdu' && s.b.mode === 'suit') s.t = Math.min(s.t, s.max - 40);
     if (s.t > s.max || s.b.fini) finSituation(m, false); return;
   }
@@ -700,18 +713,18 @@ function situations(m, dt) {
   if (type === 'perdu') { const o = point(m, 18, 38); if (!o || dist(o, V) < 20) return; const b = creerBete(m, m.R.clan, o.x, o.y, { nom: PETITS[Math.floor(m.alea() * PETITS.length)], enfant: true }); b.mode = 'pleure'; b.r *= 0.6; b.pv = b.pvMax = 2; commencer(b, 130); }
   if (type === 'attaque' && clan.length) {
     const b = clan[Math.floor(m.alea() * clan.length)]; if (dist(j, b) > 24) { const o = point(m, 13, 19); if (!o) return; Object.assign(b, o); }
-    const o = point(m, 7, 10, b); if (!o) return; const f = creerBete(m, m.R.rodeur, o.x, o.y); f.poste = b; f.cible = b; b.agresseur = f; b.pv = 4; emouvoir(b, 'peur', 'exclam', 2); commencer(b, 45, { fauve: f });
+    const o = point(m, 7, 10, b); if (!o) return; const f = creerBete(m, m.R.rodeur, o.x, o.y); f.assaut = b; f.cible = b; b.agresseur = f; b.pv = 4; emouvoir(b, 'peur', 'exclam', 2); commencer(b, 45, { fauve: f });
   }
   if (type === 'voleur') { const a = Math.atan2(V.y - j.y, V.x - j.x), b = creerBete(m, m.R.voleur, V.x + Math.cos(a) * 3, V.y + Math.sin(a) * 3, { tresor: ['perle', m.R.fruits[0], 'coquille'][Math.floor(m.alea() * 3)] }); commencer(b, 50); for (const o of clan) if (!o.emo) emouvoir(o, 'colere', 'exclam', 2); }
   if (type === 'demande') { const l2 = clan.filter(b => !b.veut); if (!l2.length) return; const b = l2[Math.floor(m.alea() * l2.length)], g = [...m.R.fruits, ...m.R.sol].filter(g => b.n.aime.includes(g)); b.veut = g[Math.floor(m.alea() * g.length)]; commencer(b, 170, { g: b.veut }); }
 }
 function sauvetage(m) {
-  const s = m.situation; if (!s || s.type !== 'attaque' || s.b.fini) return; s.b.agresseur = null; if (s.fauve) s.fauve.poste = null;
+  const s = m.situation; if (!s || s.type !== 'attaque' || s.b.fini) return; s.b.agresseur = null; if (s.fauve) s.fauve.assaut = null;
   emouvoir(s.b, 'amour', 'coeur', 3); dette(m, s.b); s.b.c = Math.max(s.b.c, 50); gagner(m, 20); evt(m, 'sauve', { b: s.b }); acte(m, 'sauver', s.b); finSituation(m, true);
 }
 function finSituation(m, ok) {
   const s = m.situation; if (!s) return; m.situation = null; m.tSituation = 32 + m.alea() * 26; s.b.agresseur = null; if (s.type === 'demande') s.b.veut = null;
-  if (s.fauve && !ok) s.fauve.poste = null; if (s.b.enfant && s.b.mode !== 'suit') s.b.fini = true;
+  if (s.fauve && !ok) s.fauve.assaut = null; if (s.b.enfant && s.b.mode !== 'suit') s.b.fini = true;
   evt(m, 'finSituation', { type: s.type, ok });
 }
 /** Au marais, un poisson peut devenir une perle : chacun veut ce que l'autre a. */
@@ -726,9 +739,9 @@ function offrir(m, b) {
     const suite = b.donne; b.veut = b.donne = null; emouvoir(b, 'amour', 'coeur', 3); b.c = Math.max(b.c, 45); gagner(m, 18); dire('service'); acte(m, 'service', b);
     if (suite) m.objets.push({ g: suite, x: b.x + (j.x > b.x ? 1.2 : -1.2), y: b.y + 0.6, h: 0.8, t: 120, pose: 0.5 }); else if (m.situation?.b === b) finSituation(m, true); verifier(m); return;
   }
-  if (b.role === 'chasseur') { if (n.aime.includes(g)) { b.cible = null; b.repos = 26; b.festin = 5; P.c = borne(P.c + 6, -100, 100); dire('festin'); if (b.poste) { b.poste = null; if (m.situation?.fauve === b) sauvetage(m); } } else { dire('bof'); m.objets.push({ g, x: b.x, y: b.y + 0.6, h: 0.5, t: 60, pose: 1 }); } return; }
+  if (b.role === 'chasseur') { if (n.aime.includes(g)) { b.cible = null; b.repos = 26; b.festin = 5; P.c = borne(P.c + 6, -100, 100); dire('festin'); if (b.assaut) { b.assaut = null; if (m.situation?.fauve === b) sauvetage(m); } } else { dire('bof'); m.objets.push({ g, x: b.x, y: b.y + 0.6, h: 0.5, t: 60, pose: 1 }); } return; }
   if (n.aime?.includes(g)) {
-    const k = 1 / (1 + b.cadeaux) * (b.car === 'glouton' ? 1.4 : 1); b.cadeaux++; b.c = borne(b.c + 26 * k, -100, 100); emouvoir(b, 'content', 'coeur', 2.5); gagner(m, 7 * k); dire('aime');
+    const k = 1 / (1 + b.cadeaux) * (b.car === 'glouton' ? 1.4 : 1); b.cadeaux++; b.boude = 0; b.c = borne(b.c + 26 * k, -100, 100); emouvoir(b, 'content', 'coeur', 2.5); gagner(m, 7 * k); dire('aime');
     if (b.role === 'proie') { P.c = borne(P.c + 9, -100, 100); return; }
     if (b.role === 'commere') { T.amadouee = true; evt(m, 'amadouee'); return; }
     if (b.role === 'garde') { if (b.c >= 24) { b.ami = true; T.gardes.push(b.rangGarde); evt(m, 'ami', { b }); gagner(m, 16); } return; }
@@ -747,7 +760,12 @@ function crier(m) {
     if (b.allie || b.fini || ecart(b, j) > R) continue;
     if (b.role === 'proie') affoler(m, b, j);
     else if (b.role === 'voleur') attraper(m, b);
-    else if (b.role === 'chasseur' || (b.role === 'garde' && b.cible)) { if (pr >= b.n.prest * 0.92) { b.menace = j; b.fuite = 3; b.cible = null; b.repos = 8; emouvoir(b, 'peur', 'larme', 2); if (b.role === 'chasseur') m.partie.terre.peuples[b.espece].k += 6; } else { b.cible = j; b.repos = 0; b.chasse = 0; emouvoir(b, 'colere', 'rogne', 2); } }
+    else if (b.role === 'chasseur' || (b.role === 'garde' && b.cible)) { // un cri fait fuir les moins hardis, fait hésiter les autres et vexe les plus gros
+      const r = pr / b.n.prest + (b.role === 'chasseur' ? m.partie.terre.peuples[b.espece].k * 0.006 : 0);
+      if (r >= 1.42) { b.menace = j; b.fuite = 3; b.cible = null; b.repos = 8; emouvoir(b, 'peur', 'larme', 2); }
+      else if (r >= 0.9) { b.repos = 2.2; b.cible = null; emouvoir(b, 'surpris', 'exclam', 1.6); }
+      else { b.cible = j; b.repos = 0; b.chasse = 0; emouvoir(b, 'colere', 'rogne', 2); }
+    }
     else if ((b.role === 'clan' || b.role === 'chef') && !b.enfant) { const P = peuple(m, b.espece); b.k = borne(b.k + 8, 0, 100); b.c = borne(b.c + (b.n.fier ? 6 : b.n.timide ? -10 : -4), -100, 100); if (!b.emo) emouvoir(b, b.n.fier ? 'content' : 'peur', b.n.fier ? 'griffe' : 'exclam', 1.6); P.k = borne(P.k + 1, 0, 100); if (b.n.timide && !b.ami) { b.menace = j; b.fuite = 2; } }
   }
 }
@@ -779,8 +797,8 @@ export function actions(m) {
   const { joueur: j, partie: p, terrain: ter } = m, T = p.terre, l = [];
   if (m.mort || m.duel || m.choix || m.prise || m.danse || m.dodo) return l;
   const chef = m.chef && ecart(m.chef, j) < 3 ? chefPretPour(m) : null, P = peuple(m);
-  const pres = m.betes.filter(b => !b.allie && !b.fini && !b.fuite && !b.enfant && b.role !== 'voleur' && !b.suit && ecart(b, j) < 2.7).sort((a, c) => (c === m.chef && !!chef) - (a === m.chef && !!chef) || ecart(a, j) - ecart(c, j)), b = pres[0];
-  const donner = j.porte && m.betes.filter(b => !b.allie && !b.fini && !b.enfant && b.role !== 'voleur' && (!b.fuite || b.role === 'chasseur') && ecart(b, j) < (b.role === 'chasseur' ? 6 : 3)).sort((a, c) => (c.veut === j.porte.g) - (a.veut === j.porte.g) || (j.porte.vole ? (c.role === 'clan') - (a.role === 'clan') : 0) || ecart(a, j) - ecart(c, j))[0];
+  const pres = m.betes.filter(b => !b.allie && !b.fini && !b.fuite && !b.enfant && b.role !== 'voleur' && !b.suit && !b.boude && ecart(b, j) < 2.7).sort((a, c) => (c === m.chef && !!chef) - (a === m.chef && !!chef) || ecart(a, j) - ecart(c, j)), b = pres[0];
+  const donner = j.porte && m.betes.filter(b => !b.allie && !b.fini && !b.enfant && b.role !== 'voleur' && (!b.fuite || b.role === 'chasseur') && ecart(b, j) < (b.role === 'chasseur' ? 6 : 3)).sort((a, c) => (c.veut === j.porte.g) - (a.veut === j.porte.g) || (j.porte.g === 'perle' ? (c === m.chef) - (a === m.chef) : 0) || (j.porte.vole ? (c.role === 'clan') - (a.role === 'clan') : 0) || ecart(a, j) - ecart(c, j))[0];
   if (donner) l.push({ id: 'offrir', txt: j.porte.vole && j.porte.de === clanDe(donner.espece) ? 'Rendre' : donner.role === 'chasseur' ? 'Lancer' : 'Offrir', b: donner, g: j.porte.g });
   if (b) {
     if (m.final) { if (b.role === 'chef' && !b.regle) l.push({ id: 'aborder', txt: b.rebelle ? 'Répondre' : 'Saluer', b, g: b.rebelle ? 'griffe' : 'coeur' }); }

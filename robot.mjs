@@ -18,11 +18,11 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
     if (m.choix) { if ((r.tChoix = (r.tChoix ?? 0.8) - dt) <= 0) { r.tChoix = 0.8; e.choix = but === 'ami' || alea() < 0.45 ? m.choix.options.find(o => o === 'epargner' || o === 'relacher') : m.choix.options.at(-1); } return e; }
     if (m.duel) {
       const d = m.duel, s = d.signe; if (!s || d.fin) { r.vu = null; return e; }
-      const cle = `${s.type}${s.geste ?? ''}${s.coup ?? ''}${s.i ?? ''}`; if (r.vu !== s || r.cle !== cle) { r.vu = s; r.cle = cle; r.fait = 0; r.bon = alea() < adresse; }
+      const cle = `${s.type}${s.geste ?? ''}${s.coup ?? ''}${s.i ?? ''}`; if (r.vu !== s || r.cle !== cle) { r.vu = s; r.cle = cle; r.fait = 0; r.bon = alea() < adresse; r.delai = 0.4 + alea() * 0.55; r.avance = 0.06 + alea() * 0.5; }
       const ami = but === 'ami' && !d.fauve && d.epreuve !== 'duel';
-      if (s.type === 'appel' && libre && !r.fait && s.t > 0.45) { r.fait = 1; if (but === 'dur' && st.force) faire('avant'); else { const g = r.bon ? s.geste : autre(s.geste); if (g === 'tap') taper(); else faire(g === 'avant' && s.geste !== 'avant' ? 'bas' : g); } }
+      if (s.type === 'appel' && libre && !r.fait && s.t > r.delai) { r.fait = 1; if (but === 'dur' && st.force) faire('avant'); else { const g = r.bon ? s.geste : autre(s.geste); if (g === 'tap') taper(); else faire(g === 'avant' && s.geste !== 'avant' ? 'bas' : g); } }
       if (s.type === 'menace' && libre && !r.fait && s.t > 0.4) { r.fait = 1; faire(ami && !d.n.fier ? 'bas' : 'haut', 0.95); }
-      if (s.type === 'attaque' && libre && s.t > s.duree - 0.2) faire(r.bon ? PARADE[s.coup] : autre(PARADE[s.coup]), 0.34);
+      if (s.type === 'attaque' && libre && s.t > s.duree - r.avance) faire(r.bon ? PARADE[s.coup] : autre(PARADE[s.coup]), r.avance + 0.14);
       if (s.type === 'ouverture' && libre && s.t > 0.3 && r.fait < 3) { r.fait++; if (d.fauve ? st.force : !ami && st.force && d.foudre < 60) faire('avant', 0.15), r.tGeste = 0.15; else if (d.fauve || !ami || d.n.fier) { if (r.fait === 1) faire(d.fauve && !st.force && d.parades > 0 ? 'arriere' : 'haut', 0.55); } else if (d.n.timide) { if (r.fait === 1) faire('arriere', 0.55); } else taper(); }
       if (s.type === 'ouverture' && !libre && r.geste === 'avant' && r.tGeste < 0.02) { r.tGeste = 0; }
       if (s.type === 'danse' && s.moi) { const t0 = s.pas * (s.suite.length + 2), k = s.notes.findIndex((n, i) => n === null && Math.abs(s.t - t0 - i * s.pas) < 0.06); if (k >= 0 && r.note !== s.suite.length * 100 + k) { r.note = s.suite.length * 100 + k; if (alea() < adresse) { if (s.suite[k] === 'tap') taper(); else faire(s.suite[k], 0.14); } } }
@@ -43,7 +43,7 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
     if (a('defier') && but === 'dur' && j.pv >= j.pvMax - 1) { e.action = 'defier'; return e; }
     if (a('incliner')) { e.action = 'incliner'; return e; }
     if (m.final) { const c = m.betes.filter(b => b.role === 'chef' && !b.regle).sort((x, y) => dist(x, j) - dist(y, j))[0]; if (a('aborder')) e.action = 'aborder'; else if (c) vers(c, 2); return e; }
-    if (a('offrir') && (A[0].txt === 'Rendre' || A[0].b.veut === j.porte?.g || (A[0].b.n.aime?.includes(j.porte.g) && !A[0].b.cadeaux))) { e.action = 'offrir'; return e; }
+    if (a('offrir') && (A[0].txt === 'Rendre' || A[0].b.veut === j.porte?.g || (A[0].b === m.chef && j.porte.g === 'perle') || (A[0].b.n.aime?.includes(j.porte.g) && !A[0].b.cadeaux))) { e.action = 'offrir'; return e; }
     if (but === 'ami' && s) {
       if (s.type === 'perdu') { if (s.b.mode === 'suit') vers(m.terrain.village); else { vers(s.b, 1); } return e; }
       if (s.type === 'attaque') { const f = s.fauve; if (a('aborder')?.b === f) { e.action = 'aborder'; return e; } vers(f, 1); if (dist(f, j) < 4 && j.pv > 2) e.bond = true; return e; }
@@ -60,14 +60,14 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
       if (r.cible) { const proie = r.cible.role === 'proie', d = dist(r.cible, j); if (proie && d < 9) e.tapi = d > 4; if (!(proie ? false : vers(r.cible, r.cible.n !== undefined && !r.cible.role ? 1.2 : 0.3))) if (proie) { vers(r.cible); if (d < 5.2) e.bond = true; } return e; }
     }
     // Se faire connaître
-    const P2 = m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !(r.evite.get(b) > m.t) && (but === 'ami' ? !b.ami : !b.plie)).sort((x, y) => dist(x, j) - dist(y, j)), c = P2[0];
+    const A3 = m.terrain.arene && !P.cle && m.betes.find(b => b.champion && !b.boude && !(r.evite.get(b) > m.t)), P2 = m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !(r.evite.get(b) > m.t) && !b.boude && (but === 'ami' ? !b.ami : !b.plie)).sort((x, y) => dist(x, j) - dist(y, j)), c = A3 || P2[0];
+    if (A3) { vers(A3, 1.2); if (a('aborder')?.b === A3) { r.evite.set(A3, m.t + 18); e.action = 'aborder'; } return e; }
     if (c) {
       const x = a('aborder'); if (x && x.b.role === 'clan' && (but === 'ami' ? !x.b.ami : !x.b.plie) && !(r.evite.get(x.b) > m.t)) { r.evite.set(x.b, m.t + 18); e.action = 'aborder'; return e; }
-      const d = dist(c, j), A2 = m.terrain.arene;
+      const d = dist(c, j);
       if (m.region === 'marais' && but === 'ami' && !P.cle && P.amis.length > 1) { if (j.porte?.g === 'perle') { vers(m.chef, 2); return e; } const q = m.objets.find(o => o.g === 'perle' && !o.h); if (q) { vers(q); if (a('prendre')) e.action = 'prendre'; return e; } }
-      if (A2 && !P.cle) { const f = m.betes.find(b => b.champion); if (f && !(r.evite.get(f) > m.t)) { vers(f, 1.2); if (a('aborder')?.b === f) { r.evite.set(f, m.t + 18); e.action = 'aborder'; } return e; } }
-      const calme = c.n.timide && m.betes.some(b => b.role === 'clan' && !b.ami && dist(b, j) < 11);
-      if (calme && but === 'ami') { if (P.amis.length >= 2 && !P.cle && (r.attend = (r.attend ?? 9) - dt) > 0) { r.marche = false; return e; } if (r.attend < -14) r.attend = 9; if (d > 3) { vers(c); e.x *= 0.5; e.y *= 0.5; } r.marche = false; } else vers(c, 1.2); return e;
+      const calme = c?.n.timide && m.betes.some(b => b.role === 'clan' && !b.ami && dist(b, j) < 11);
+      if (calme && but === 'ami') { if (P.amis.length >= 2 && !P.cle && (r.attend = (r.attend ?? 9) - dt) > 0) { r.marche = false; return e; } if (r.attend < -14) r.attend = 9; if (d > 3) { vers(c); e.x *= 0.5; e.y *= 0.5; } r.marche = false; } else { vers(c, 1.2); if (but === 'dur' && d < 12 && (c.n.timide || P.k > 50)) { e.x *= 0.5; e.y *= 0.5; } } return e;
     }
     const o = m.objets.filter(o => !o.h).sort((x, y) => dist(x, j) - dist(y, j))[0]; if (o && !j.porte) vers(o); else vers(m.terrain.village, 6);
     return e;

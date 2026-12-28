@@ -30,7 +30,7 @@ export const PIECES2 = {
   crocs:         { nom: 'Crocs',          genre: 'Bouches', cout: 30, u: 6, v: 0, txt: 'Mange la viande et mord' },
   trompe:        { nom: 'Trompe',         genre: 'Bouches', cout: 50, u: 6, v: 0, txt: 'Mange de tout, frappe un peu' },
   petitsyeux:    { nom: 'Petits yeux',    genre: 'Yeux',    cout: 10, u: 4.98, v: -0.16, txt: 'Voir normalement' },
-  grandsyeux:    { nom: 'Grands yeux',    genre: 'Yeux',    cout: 30, u: 4.98, v: -0.16, txt: 'Voir plus loin' },
+  grandsyeux:    { nom: 'Grands yeux',    genre: 'Yeux',    cout: 30, u: 4.98, v: -0.16, txt: 'Voit plus loin et lit mieux les intentions' },
   tiges:         { nom: 'Yeux sur tige',  genre: 'Yeux',    cout: 40, u: 4.98, v: -0.5, txt: 'Signale les rôdeurs de loin' },
   petitespattes: { nom: 'Petites pattes', genre: 'Pattes',  cout: 10, u: 1.9, v: 1, txt: 'Marcher, tout simplement' },
   longuespattes: { nom: 'Longues pattes', genre: 'Pattes',  cout: 40, u: 1.9, v: 1, txt: 'Court plus vite' },

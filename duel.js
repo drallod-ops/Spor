@@ -20,14 +20,14 @@ export const prestance = (m, soutien = 0) => (0.78 + 0.11 * m.partie.terre.nivea
 
 export function ouvrir(m, b, { surprise = 0, epreuve = null, soutien = 0 } = {}) {
   const n = NATURE[b.espece], { joueur: j, st } = m, fauve = n.role === 'chasseur';
-  Object.assign(j, { vx: 0, vy: 0, tCharge: 0 }); Object.assign(b, { vx: 0, vy: 0, fuite: 0 });
-  j.sens = b.x >= j.x ? 1 : -1; b.sens = -j.sens;
+  // Le joueur est toujours à gauche : glisser vers la droite, c'est toujours avancer
+  Object.assign(j, { vx: 0, vy: 0, tCharge: 0, sens: 1 }); Object.assign(b, { vx: 0, vy: 0, fuite: 0, sens: -1 });
   const hostile = fauve || epreuve === 'duel' || b.cible === j || surprise > 0;
   m.duel = {
-    b, n, t: 0, zone: 'neutre', depuis: 0, entree: null, gx: 0, gy: 0, pose: [0, 0], epreuve, soutien, combat: hostile, fauve,
+    b, n, t: 0, centre: { x: (j.x + b.x) / 2, y: (j.y + b.y) / 2 }, zone: 'neutre', depuis: 0, entree: null, gx: 0, gy: 0, pose: [0, 0], epreuve, soutien, combat: hostile, fauve,
     coeur: epreuve ? (epreuve === 'ami' ? 12 : 0) : fauve ? 0 : borne(14 + 0.36 * b.c + (b.ami ? 36 : 0) - (surprise ? 20 : 0), 0, 58),
     foudre: borne(0.5 * (b.k ?? 0) - (epreuve === 'duel' ? 10 : 0), 0, 45), garde: st.carapace, tFrappe: 0, parades: 0, coups: 0, danses: 0, pris: 0, serie: 0,
-    signe: null, dernier: null, suite: [], pause: 0.75, fin: null, tFin: 0, choix: null, secours: false, pardon: st.plumes, trahison: false,
+    signe: null, dernier: null, suite: [], pause: 0.75, fin: null, tFin: 0, choix: null, secours: false, pardon: st.plumes, bouscule: false, patience: 3,
   };
   const d = m.duel;
   if (epreuve === 'ami') d.suite = ['appel', n.special === 'danse' ? 'appel' : n.special];
@@ -51,7 +51,7 @@ function aimer(m, d, n) {
   if (d.coeur >= 100) finir(m, d, 'ami');
 }
 function craindre(m, d, n) {
-  const car = d.b.car; if (n > 0) n *= car === 'timide' ? 1.3 : car === 'brave' ? 0.75 : 1;
+  const car = d.b.car; if (n > 0) n *= (car === 'timide' ? 1.3 : car === 'brave' ? 0.75 : 1) * (d.epreuve ? 0.8 : 1);
   d.foudre = borne(d.foudre + n, 0, 100); evt(m, 'foudre', { n: Math.round(n) });
   if (d.foudre >= 100) finir(m, d, 'soumis');
 }
@@ -63,10 +63,13 @@ function toucher(m, d, k, res) {
   const premier = !d.combat, n = st.force * k * (1 + 0.28 * d.soutien);
   if (premier) { d.combat = true; d.traitre = d.coeur >= 45 || d.epreuve === 'ami'; }
   b.pv -= n; b.tMal = 0.35; d.coups++;
-  aimer(m, d, d.n.fier ? -4 : premier ? -22 : -9); craindre(m, d, 6 + 5 * k);
+  aimer(m, d, d.n.fier ? -4 : premier ? -22 : -9); craindre(m, d, 3 + 3.2 * k);
   evt(m, 'coup', { res, n, x: b.x, y: b.y, b, premier });
   if (b.pv <= 0) { b.pv = 0; d.fin = null; finir(m, d, 'aterre', 0.9); }
 }
+
+/** Trois maladresses et il se lasse : une conversation, ça se mérite. */
+function lasser(m, d) { if (d.combat || d.fin) return; d.patience--; evt(m, 'patience', { reste: d.patience, b: d.b }); if (d.patience <= 0) finir(m, d, 'ennui', 0.9); }
 
 /** Avancer = frapper. Bien placé, ça fait mal ; à contretemps, l'autre pare et réplique. */
 function frapper(m, d) {
@@ -77,9 +80,11 @@ function frapper(m, d) {
     if (reste < 0.24 && m.st.force) { toucher(m, d, 1.6, 'contre'); evt(m, 'contre', { x: d.b.x, y: d.b.y }); ouverture(m, d, true); } else { toucher(m, d, 0.35, 'pare'); }
     return;
   }
-  if (type === 'ouverture') { s.n++; s.fait = 'avant'; s.t = Math.min(s.t, s.duree - 0.75); toucher(m, d, s.n === 3 ? 1.35 : 1, s.n === 3 ? 'enchaine' : 'bien'); if (s.n >= 3 || !m.st.force) clore(m, d, 0.5); return; }
+  if (type === 'ouverture') { s.n++; s.fait = 'avant'; s.t = Math.min(s.t, s.duree - 0.75); const max = s.etourdi ? 3 : 2; toucher(m, d, s.n === 3 ? 1.35 : 1, s.n === max ? 'enchaine' : 'bien'); if (s.n >= max || !m.st.force) clore(m, d, 0.5); return; }
   if (type === 'menace') { toucher(m, d, 1.15, 'bien'); clore(m, d, 0.55, 'attaque'); return; }
   if (d.combat) { toucher(m, d, 0.3, 'pare'); if (!d.fin && !d.suite.includes('attaque')) d.suite.unshift('attaque'); return; }
+  // Un premier geste brusque pendant une politesse n'est qu'une maladresse ; le second est un coup bas
+  if (!d.bouscule) { d.bouscule = true; aimer(m, d, -8); craindre(m, d, 3); repondre(m, d, 'bouscule'); clore(m, d, 0.6); lasser(m, d); return; }
   toucher(m, d, 1.4, 'traitre'); clore(m, d, 0.7, 'menace');
 }
 
@@ -94,11 +99,11 @@ function signer(m, d) {
   const h = humeur(d), n = d.n, sp = n.special && n.special !== 'danse' ? n.special : null; let t = d.suite.shift();
   if (!t && !d.combat && d.coeur >= 45 && (!d.danses || (d.dernier !== 'danse' && m.alea() < 0.5))) t = 'danse';
   if (!t) {
-    const P = { hostile: { attaque: 5, menace: d.fauve ? 1.4 : 2, ouverture: 1 }, tremble: { attaque: 1.6, menace: 1, ouverture: 3 }, mefiant: { menace: 2.2, appel: 3, ouverture: 1.6 }, amical: { appel: 3, ouverture: 1.2 } }[h];
+    const P = { hostile: { attaque: 6, menace: d.fauve ? 1 : 2, ouverture: 0.8 }, tremble: { attaque: 1.6, menace: 1, ouverture: 3 }, mefiant: { menace: 2.2, appel: 3, ouverture: 1.6 }, amical: { appel: 3, ouverture: 1.2 } }[h];
     if (sp && !d.combat) P[sp] = sp === 'offre' ? 2.4 : 2.8; if (sp === 'defi' && d.combat && !d.fauve) P.defi = 1.2;
     if (d.dernier !== 'attaque') delete P[d.dernier]; t = tirer(m, P);
   }
-  const T = n.tempo * (1 - 0.02 * m.partie.terre.niveau), s = d.signe = { type: t, t: 0, duree: 1.9 * T, n: 0, tenu: {} };
+  const T = n.tempo * (1 - 0.02 * m.partie.terre.niveau) * m.st.lecture, s = d.signe = { type: t, t: 0, duree: 1.9 * T, n: 0, tenu: {} };
   if (t === 'appel') { s.geste = tirer(m, { haut: 1, bas: 1, tap: 1 }); s.duree = 2.1 * T; if (d.b.car === 'farceur' && m.alea() < 0.35) s.feinte = tirer(m, { haut: 1, bas: 1, tap: 1 }); d.pose = POSES[s.geste]; }
   if (t === 'menace') { s.duree = 2.1 * T; d.pose = [0.25, 1]; }
   if (t === 'attaque') preparer(m, d, s, 1.18 * T);
@@ -111,7 +116,7 @@ function signer(m, d) {
 }
 function preparer(m, d, s, duree) {
   const l = d.n.coups; s.coup = l[Math.floor(m.alea() * l.length)]; s.duree = duree; s.t = 0;
-  s.suivants ??= d.n.role === 'chef' ? 1 + +(m.alea() < 0.4) : d.fauve || d.n.fier ? +(m.alea() < 0.45) : 0;
+  s.suivants ??= d.n.role === 'chef' ? 1 + +(m.alea() < 0.45) : d.fauve ? +(m.alea() < 0.7) + +(m.alea() < 0.2 + 0.05 * m.partie.terre.niveau) : d.n.fier || d.b.vengeur ? +(m.alea() < 0.5) : 0;
   s.feinte = l.length > 1 && (d.n.role === 'chef' || d.n.fier || d.n.furtif) && m.alea() < 0.22 ? l[(l.indexOf(s.coup) + 1) % l.length] : null;
   d.pose = { haute: [-0.35, 1], basse: [-0.2, -1], charge: [-1, 0] }[s.coup];
 }
@@ -123,8 +128,8 @@ const SIGNES = {
     const fait = tap ? 'tap' : d.entree && d.entree !== 'neutre' ? d.entree : null;
     if (fait && s.t > 0.15) {
       if (fait === s.geste) { const vite = s.t < 0.95; aimer(m, d, (vite ? 14 : 11) * (d.n.role === 'clan' && d.n.region === 'prairie' ? 1.2 : 1)); repondre(m, d, vite ? 'parfait' : 'bien'); clore(m, d, 0.55); }
-      else if (d.pardon) { d.pardon = false; repondre(m, d, 'pardon'); } else { aimer(m, d, -4); repondre(m, d, 'rate'); clore(m, d, 0.6); }
-    } else if (s.t > s.duree) { aimer(m, d, -3); repondre(m, d, 'lent'); clore(m, d, 0.4); }
+      else if (d.pardon) { d.pardon = false; repondre(m, d, 'pardon'); } else { aimer(m, d, -4); repondre(m, d, 'rate'); clore(m, d, 0.6); lasser(m, d); }
+    } else if (s.t > s.duree) { aimer(m, d, -3); repondre(m, d, 'lent'); clore(m, d, 0.4); lasser(m, d); }
   },
   menace(m, d, s, dt, tap) {
     if (tap && !s.chant) { s.chant = true; aimer(m, d, d.combat ? 1 : 4); }
@@ -132,11 +137,11 @@ const SIGNES = {
       const z = d.zone, q = s.tenu[z] = (s.tenu[z] ?? 0) + dt; if (q < 0.75) return;
       if (z === 'haut') {
         const r = rapport(m, d);
-        if (r >= 0.8) { craindre(m, d, 21 * r); if (d.n.fier) aimer(m, d, 11); else if (d.n.timide) aimer(m, d, -8); repondre(m, d, 'teteTenue'); clore(m, d, 0.5, d.combat || d.n.fier ? 'ouverture' : null); }
+        if (r >= 0.8) { craindre(m, d, (d.combat ? 15 : 21) * r); if (d.n.fier) aimer(m, d, 11); else if (d.n.timide) aimer(m, d, -8); repondre(m, d, 'teteTenue'); clore(m, d, 0.5, d.combat || d.n.fier ? 'ouverture' : null); }
         else { craindre(m, d, 5); repondre(m, d, 'pasImpressionne'); clore(m, d, 0.45, d.combat ? 'attaque' : null); }
       } else if (z === 'bas') {
-        if (d.n.fier) { aimer(m, d, -5); craindre(m, d, -10); repondre(m, d, 'mepris'); clore(m, d, 0.5, d.combat ? 'attaque' : null); } else { aimer(m, d, d.n.timide ? 13 : 9); craindre(m, d, -5); repondre(m, d, 'apaise'); clore(m, d, 0.5, d.combat && !d.fauve ? 'ouverture' : null); }
-      } else { aimer(m, d, d.n.fier ? -6 : d.n.timide ? 12 : 5); craindre(m, d, -6); repondre(m, d, d.n.fier ? 'mepris' : 'espace'); clore(m, d, 0.5); }
+        if (d.n.fier) { aimer(m, d, -5); craindre(m, d, -10); repondre(m, d, 'mepris'); clore(m, d, 0.5, d.combat ? 'attaque' : null); lasser(m, d); } else { aimer(m, d, d.n.timide ? 13 : 9); craindre(m, d, -5); repondre(m, d, 'apaise'); clore(m, d, 0.5, d.combat && !d.fauve ? 'ouverture' : null); }
+      } else { aimer(m, d, d.n.fier ? -6 : d.n.timide ? 12 : 5); craindre(m, d, -6); repondre(m, d, d.n.fier ? 'mepris' : 'espace'); clore(m, d, 0.5); if (d.n.fier) lasser(m, d); }
       return;
     }
     if (s.t > s.duree) { craindre(m, d, -6); repondre(m, d, 'fige'); clore(m, d, 0.35, d.combat ? 'attaque' : null); }
@@ -165,7 +170,7 @@ const SIGNES = {
     const z = d.zone;
     if (!s.fait && ['haut', 'bas', 'arriere'].includes(z)) {
       if ((s.tenu[z] = (s.tenu[z] ?? 0) + dt) < 0.42) return;
-      if (z === 'haut') { const r = rapport(m, d); craindre(m, d, (s.etourdi ? 21 : 16) * r); if (d.n.fier) aimer(m, d, 8); else if (!d.combat) aimer(m, d, d.n.timide ? -10 : -4); repondre(m, d, 'impressionne'); }
+      if (z === 'haut') { const r = rapport(m, d); craindre(m, d, (s.etourdi ? 20 : d.combat ? 12 : 16) * r); if (d.n.fier) aimer(m, d, 8); else if (!d.combat) aimer(m, d, d.n.timide ? -10 : -4); repondre(m, d, 'impressionne'); }
       else if (z === 'bas') { aimer(m, d, d.n.fier ? -4 : 9); craindre(m, d, d.n.fier ? -8 : -3); repondre(m, d, d.n.fier ? 'mepris' : 'apaise'); }
       else { aimer(m, d, d.n.timide ? 14 : d.n.fier ? -3 : 7); if (d.combat && d.parades > 0 && (d.epreuve !== 'duel') && ++d.serie >= 2) { finir(m, d, 'paix'); return; } repondre(m, d, 'espace'); }
       clore(m, d, 0.45); return;
@@ -180,12 +185,12 @@ const SIGNES = {
       const t0 = s.pas * (N + 2), geste = tap ? 'tap' : d.entree && d.entree !== 'neutre' ? d.entree : null, large = 0.3 * s.pas / 0.62 + 0.06;
       if (geste) { let k = -1, e = 9; for (let q = 0; q < N; q++) if (s.notes[q] === null) { const x = Math.abs(s.t - t0 - q * s.pas); if (x < e) { e = x; k = q; } } if (k >= 0 && e < large) { const juste = s.suite[k] === geste; s.notes[k] = juste ? (e < 0.13 ? 2 : 1) : 0; evt(m, 'note', { g: geste, i: k, juste, net: e < 0.13 }); if (juste) aimer(m, d, (s.notes[k] === 2 ? 42 : 35) / N); } }
       for (let q = 0; q < N; q++) { const x = t0 + q * s.pas; if (s.notes[q] === null && s.t > x + large) { s.notes[q] = 0; evt(m, 'note', { i: q, juste: false }); } if (s.t >= x && s.t - dt < x) evt(m, 'battement', { i: q }); }
-      if (s.notes.every(v => v !== null)) { const ok = s.notes.filter(Boolean).length; repondre(m, d, ok === N ? 'danseParfaite' : ok >= N - 1 ? 'bien' : 'rate'); if (ok === N) aimer(m, d, 10); else if (ok < N / 2) aimer(m, d, -5); clore(m, d, 0.7); }
+      if (s.notes.every(v => v !== null)) { const ok = s.notes.filter(Boolean).length; repondre(m, d, ok === N ? 'danseParfaite' : ok >= N - 1 ? 'bien' : 'rate'); if (ok === N) aimer(m, d, 10); else if (ok < N / 2) aimer(m, d, -5); clore(m, d, 0.7); if (ok < N / 2) lasser(m, d); }
     }
   },
   regard(m, d, s, dt, tap) {
     if (s.t < 0.5) { d.fige = d.zone; return; }
-    if (tap || d.zone !== d.fige) { aimer(m, d, -7); craindre(m, d, 7); repondre(m, d, 'sursaut'); clore(m, d, 0.7); return; }
+    if (tap || d.zone !== d.fige) { aimer(m, d, -7); craindre(m, d, 7); repondre(m, d, 'sursaut'); clore(m, d, 0.7); lasser(m, d); return; }
     if (s.t > s.duree) { aimer(m, d, 15); repondre(m, d, 'immobile'); clore(m, d, 0.45); }
   },
   defi(m, d, s, dt, tap) {
@@ -200,17 +205,17 @@ const SIGNES = {
       m.conclure?.(s); aimer(m, d, 16 + 5 * (2 - s.patience)); evt(m, 'marche', { objet: s.objet, prix: s.prix }); clore(m, d, 0.8); return;
     }
     if (d.entree === 'arriere') {
-      if (--s.patience < 0) { aimer(m, d, -11); repondre(m, d, 'vexe'); clore(m, d, 0.7); return; }
+      if (--s.patience < 0) { aimer(m, d, -11); repondre(m, d, 'vexe'); clore(m, d, 0.7); lasser(m, d); return; }
       s.prix = Math.max(1, Math.round(s.prix * 0.68)); s.t = 0; evt(m, 'rabais', { prix: s.prix, patience: s.patience, b: d.b }); return;
     }
     if (s.t > s.duree) { aimer(m, d, -2); repondre(m, d, 'lent'); clore(m, d, 0.4); }
   },
 };
 
-/** Fait avancer le face-à-face. Renvoie l'issue quand tout est dit : ami, soumis, aterre, perdu, fuir, paix, lasse. */
+/** Fait avancer le face-à-face. Renvoie l'issue quand tout est dit : ami, soumis, aterre, perdu, fuir, paix, lasse, ennui. */
 export function pasDuel(m, dt, e) {
   const d = m.duel, { joueur: j } = m, b = d.b, k = 1 - Math.exp(-7 * dt), ecart = (j.r * 1.05 + b.r) * 1.12 + 0.55;
-  const dx = (ecart - Math.abs(b.x - j.x)) / 2 * k, dy = (b.y - j.y) / 2 * k; j.x -= j.sens * dx; b.x += j.sens * dx; j.y += dy; b.y -= dy;
+  j.x += (d.centre.x - ecart / 2 - j.x) * k; b.x += (d.centre.x + ecart / 2 - b.x) * k; j.y += (d.centre.y - j.y) * k; b.y += (d.centre.y - b.y) * k;
   d.t += dt; d.tFrappe = Math.max(0, d.tFrappe - dt); for (const o of [j, b]) { o.tMal = Math.max(0, (o.tMal ?? 0) - dt); o.bouche = Math.max(0, (o.bouche ?? 0) - dt * 3); }
   d.gx = e.geste?.x ?? 0; d.gy = e.geste?.y ?? 0;
   const z = zoneDe(e.geste, d.zone); d.entree = null; if (z !== d.zone) { d.avant = d.zone; d.zone = z; d.depuis = 0; d.entree = z; } else d.depuis += dt;

@@ -84,7 +84,7 @@ export function creerScene(toile) {
       for (const b of B) { const c = pages[b.p].m.corps; if (c.lueur) lueur(b.x, b.y, 1.4 * b.r, 3 * b.r, c.lueur, 0.5 * (b.lampe ?? 1)); }
       for (const q of ambiants) if (q.type === 'luciole') lueur(q.x, q.y, q.z, 1.3, '#d9ff9a', 0.5 * q.v);
       for (const o of X) if (o.lueur) lueur(o.x, o.y, 0.4, 1.9, o.lueur, 0.6);
-    } else if (region === 'crocs') for (const e of A) if (e.t === 'racine') { P.passe('lumieres'); break; }
+    }
 
     P.passe('fond'); P.raz(); { const h = max(96, cam.hz * 1.28), l = h * 8; bandes.forEach((b, i) => { const f = [0.05, 0.11, 0.2][i], x0 = -(((cam.x * cam.s * f + i * 517) % l) + l) % l, y = cam.hz - h * 0.965 + [0.05, 0.03, 0.02][i] * h; P.mode = 0; P.page = LOIN; P.brume = [0.24, 0.13, 0.05][i]; P.fixer(); for (let x = x0; x < LE; x += l) P.quad(x, y, x + l, y, x + l, y + h, x, y + h, 0, b.v0, 1, b.v1); });
       P.raz(); P.mode = 6; P.brume = 1; const y0 = cam.hz - h * 0.2, y1 = cam.hz + h * 0.09; P.alpha = 0; P.fixer(); const a = P.s(0, y0, 0, 0), b = P.s(LE, y0, 0, 0); P.alpha = 1; P.fixer(); const c = P.s(LE, y1, 0, 0), e = P.s(0, y1, 0, 0); P.tri(a, b, c); P.tri(a, c, e); }

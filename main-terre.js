@@ -20,7 +20,7 @@ export const VISAGE = { allie: 'content', ami: 'content', cordial: 'content', ne
 
 export function ecranTerre(o) {
   const { $, c } = o;
-  let S = null, L = 1, H = 1, bas = 21, peint = '', finesse = 0, lenteur = 0, images = 0, secousse = 0, ralenti = 0, gel = null, tSaut = 0, tChante = 0, tFente = 0, tNuit = 0, hudVu = {}, bruitVu = 0;
+  let S = null, L = 1, H = 1, bas = 21, peint = '', secousse = 0, ralenti = 0, gel = null, tSaut = 0, tChante = 0, tFente = 0, tNuit = 0, hudVu = {}, bruitVu = 0;
   const cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 }, voulu = { ...VIDE }, mots = [], secoues = [];
   let acteurs = new WeakMap();
   const tactile = matchMedia('(pointer: coarse)').matches, calme = matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,11 +59,9 @@ export function ecranTerre(o) {
   function remise() { hudVu = {}; mots.length = secoues.length = 0; Object.assign(voulu, VIDE); gel = null; lacherTout(); ralenti = secousse = 0; $('contexte').replaceChildren(); $('choix').hidden = true; delete document.body.dataset.duel; }
 
   function taille(l, h) {
-    L = l; H = h; finesse ||= min(2.5, max(1.5, devicePixelRatio || 1)); S?.taille(l, h, finesse);
+    L = l; H = h; S?.taille(l, h, min(2.5, max(1.5, devicePixelRatio || 1)) * o.nettete);
     bas = parseFloat(getComputedStyle($('actions')).bottom) || 12;
   }
-  /** Si l'appareil peine, on baisse un peu la netteté plutôt que la fluidité. */
-  function mesurer(dt) { images++; lenteur += dt; if (images < 90) return; if (lenteur / images > 0.0195 && finesse > 1.3) { finesse = max(1.25, finesse - 0.35); S.taille(L, H, finesse); } images = lenteur = 0; }
 
   // ───────────── Caméra ─────────────
 
@@ -248,9 +246,9 @@ export function ecranTerre(o) {
       const A = T.actions(m), q = A.find(a => a.b)?.b;
       if (q) { const [X, Y, s, D] = S.vue(q.x, q.y), r = q.r * s * 1.05; c.strokeStyle = '#fff'; c.lineWidth = 3; c.globalAlpha = 0.85; c.setLineDash([r * 0.5, r * 0.28]); c.lineDashOffset = -o.t * 16; c.beginPath(); c.ellipse(X, Y, r, r * cam.h / D, 0, 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
       const [XJ, YJ, SJ] = S.vue(j.x, j.y), devant = (X, Y) => abs(X - XJ) < 30 + SJ * j.r && Y < YJ - 4 && Y > YJ - SJ * j.r * 2.3; // pas de prénom en travers du héros
-      for (const b of m.betes) { // un prénom, ça change tout
+      const ecrits = []; for (const b of [...m.betes].sort((a, z) => (z === q) - (a === q) || dist(a, j) - dist(z, j))) { // un prénom, ça change tout ; jamais l'un sur l'autre, le plus proche d'abord
         const n = b === q ? nomCourt(b) : b.nom && (b.role === 'clan' || b.role === 'membre' || b.enfant) && dist(b, j) < 5 ? b.nom : null; if (!n) continue;
-        const [X, Y, , D] = S.vue(b.x, b.y); if (D > 3 && !devant(X, Y + 17)) ecrire(n, X, Y + 17, b === q ? 14 : 12, b === q ? '#fff6e3' : '#ffffffd0');
+        const [X, Y, , D] = S.vue(b.x, b.y), w = n.length * 3.5 + 4; if (D < 3 || devant(X, Y + 17) || ecrits.some(e => abs(e[0] - X) < e[2] + w && abs(e[1] - Y) < 15)) continue; ecrits.push([X, Y, w]); ecrire(n, X, Y + 17, b === q ? 14 : 12, b === q ? '#fff6e3' : '#ffffffd0');
       }
       for (const b of m.betes) if (b.pv < b.pvMax && !b.allie && !b.ami && !b.plie && !b.suit && (b.role === 'proie' || b.role === 'chasseur' || b.role === 'garde')) { const [X, Y, , D] = S.vue(b.x, b.y, (S.squelette(cle(b))?.haut ?? 1) * b.r + 0.25), w = 34; if (D < 3 || abs(X - L / 2) > L / 2) continue; c.fillStyle = 'rgba(20,20,60,.6)'; c.fillRect(X - w / 2 - 1, Y - 4, w + 2, 7); c.fillStyle = '#ff7a6b'; c.fillRect(X - w / 2, Y - 3, w * max(0, b.pv / b.pvMax), 5); }
       // Le cercle des Lumignons : rester immobile, entouré
@@ -396,7 +394,7 @@ export function ecranTerre(o) {
 
   /** Une image complète. dt = temps écoulé ; actif = le jeu tourne. */
   function dessiner(dt, actif = true) {
-    const m = o.monde; if (!m || !S || !peint) return; if (actif) mesurer(dt); tSaut = max(0, tSaut - dt); tChante = max(0, tChante - dt); tFente = max(0, tFente - dt); secousse = max(0, secousse - dt * 4);
+    const m = o.monde; if (!m || !S || !peint) return; tSaut = max(0, tSaut - dt); tChante = max(0, tChante - dt); tFente = max(0, tFente - dt); secousse = max(0, secousse - dt * 4);
     const lent = ralenti > 0 ? dt * 0.3 : dt; if (actif) envol = null; if (envol) jaillir(m, dt); camera(m, dt); S.rendre(composer(m, lent)); c.clearRect(0, 0, L, H); if (envol && !envol.pose) dessinerVol(m); if (actif || m.mort) surcouche(m, dt);
   }
 

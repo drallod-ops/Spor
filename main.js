@@ -322,7 +322,7 @@ const mer = creerMer($('scene'));
 let merVue = false; // la mer et la terre ferme se partagent le même écran : chacune le règle à sa taille
 function fond(x, y, z, n, surface) {
   if (!mer) { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2f86c4'); g.addColorStop(1, '#152666'); c.fillStyle = g; c.fillRect(0, 0, L, H); return; }
-  if (!merVue) { merVue = true; mer.taille(L, H, Math.min(1.5, devicePixelRatio || 1)); }
+  if (!merVue) { merVue = true; mer.taille(L, H, Math.min(1.5, devicePixelRatio || 1) * nettete); }
   c.clearRect(0, 0, L, H);
   const loin = mer.rendre({ x, y }, z, n, t, surface);
   if (!(surface > -H)) D.dessinerGeants(c, L, H, S.ESPECES.filter(e => e.palier > n + 0.5).slice(0, 3).map(e => e.corps), loin, t);
@@ -624,13 +624,21 @@ function ecranFin() {
 const terre = ecranTerre({
   $, c, toile, marges, insec, aller, sauver, exporter, annoncer, taire, conseil, coeurs, ouvrirEditeur, ecranMort, montrerChant,
   get monde() { return monde; }, set monde(m) { monde = m; }, get partie() { return partie; }, get t() { return t; },
-  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, sansJoy: () => { joy = null; }, arriver: ecranFin,
+  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, get nettete() { return nettete; }, sansJoy: () => { joy = null; }, arriver: ecranFin,
   impossible: () => { alert('Ce téléphone ne sait pas afficher la terre ferme. Essaie avec un navigateur plus récent : ta partie est gardée.'); monde = null; aller('titre'); },
 });
 
 // ───────────── Boucle ─────────────
+// Si l'appareil peine, on baisse un peu la netteté ; si ça n'aide pas (économie d'énergie : 30 images par seconde), on la remet.
+let nettete = 1, images = 0, lenteur = 0, essai = 0;
+function mesurer(dt) {
+  if (essai < 0) return; images++; lenteur += dt; if (images < 90) return;
+  const m = lenteur / images; images = lenteur = 0;
+  if (essai && m > essai * 0.93) { nettete += 0.2; essai = -1; taille(); return; }
+  essai = 0; if (m > 0.0195 && nettete > 0.5) { essai = m; nettete -= 0.2; taille(); }
+}
 function taille() {
-  const d = Math.min(2, devicePixelRatio || 1);
+  const d = Math.min(2, devicePixelRatio || 1) * nettete;
   L = innerWidth; H = innerHeight;
   toile.width = L * d; toile.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
   marges.x = Math.max(0, parseFloat(getComputedStyle($('hautgauche')).left) - 12) || 0; merVue = false; terre.taille(L, H);
@@ -657,7 +665,7 @@ function image(maintenant) {
   avant = maintenant; t += dt;
   if (debout.matches) return;
   if (etat === 'jeu') {
-    const sol = surTerre(), d = sol ? terre.rythme(dt) : dt, n = Math.ceil(d / 0.018); bondVoulu -= dt; zapVoulu -= dt; chantVoulu -= dt;
+    mesurer(dt); const sol = surTerre(), d = sol ? terre.rythme(dt) : dt, n = Math.ceil(d / 0.018); bondVoulu -= dt; zapVoulu -= dt; chantVoulu -= dt;
     for (let i = 0; i < n && etat === 'jeu'; i++) avancerJeu(d / n);
     if (expression && (expression[1] -= dt) <= 0) expression = null;
     if ((tSauve += dt) > 8) { tSauve = 0; sauver(); }

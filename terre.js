@@ -929,7 +929,7 @@ function relever(m) {
 function mourir(m) {
   const { partie: p, joueur: j } = m, adn = p.adn; m.mort = true; p.morts++; p.adn = 0; lacher(m);
   const oubliee = p.perdue?.piece.id ?? null, seule = (q, test) => test(q.id) && p.corps.pieces.filter(o => test(o.id)).length === 1; p.perdue = null;
-  const i = p.corps.pieces.findLastIndex(q => !seule(q, estBouche) && !seule(q, estPatte)); // jamais la dernière bouche ni les dernières pattes
+  let i = p.corps.pieces.findLastIndex(q => !estBouche(q.id) && !estPatte(q.id)); if (i < 0) i = p.corps.pieces.findLastIndex(q => !seule(q, estBouche) && !seule(q, estPatte)); // jamais la dernière bouche ni les dernières pattes
   if (i >= 0) p.perdue = { piece: p.corps.pieces.splice(i, 1)[0], x: j.x, y: j.y };
   m.betes = m.betes.filter(b => b.role !== 'partenaire'); m.partenaire = null; m.ordre = null;
   for (const b of m.betes) if (b.cible === j) { b.cible = null; b.mode = 'balade'; }

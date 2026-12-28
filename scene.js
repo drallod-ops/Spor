@@ -1,7 +1,7 @@
 // La scène de la terre ferme : pose décor, herbes, bêtes et particules du fond vers l'avant.
 import { creerPinceau, projeter, rgb, BLANC } from './gl.js';
 import { AMBIANCES, peindreCarte, peindreDecor, peindreGrain, peindreLointains, peindreObjets } from './decor.js';
-import { dessiner, peindre, LAMPES } from './betes.js';
+import { acteur, animer, dessiner, peindre, reposer, LAMPES } from './betes.js';
 import { des } from './dessin.js';
 
 const { sin, cos, max, min, abs, PI, floor, exp, hypot, random } = Math, TAU = PI * 2;
@@ -13,7 +13,7 @@ export function creerScene(toile) {
   let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], ambiants = [], LE = 1, HE = 1, t = 0, repeindre = null;
   P = creerPinceau(toile, () => repeindre?.());
   if (!P) return null;
-  const O = [], particules = [], cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 };
+  const portraits = {}, O = [], particules = [], cam = { x: 0, y: 0, s: 38, hz: 78, h: 4.7, d: 14 };
   const fixe = () => { P.envoyer(14, peindreGrain(), { repete: true, brut: true }); const o = peindreObjets(); P.envoyer(OBJETS, o.toile); G = o.g; o.toile.width = 0; };
   fixe();
 
@@ -110,7 +110,7 @@ export function creerScene(toile) {
         const q = LUEURS[e.t]; if (q && (amb.nuit || e.t === 'racine')) lueur(e.x, e.y, q[2] * e.k, q[1] * e.k * 0.8, q[0], 0.26 + 0.06 * sin(t * (e.t === 'racine' ? 9 : 1.6) + e.p));
       } else if (type === 1) {
         const q = pages[e.p], [x, y, s] = vue(e.x, e.y); if (e.aura) { lueur(e.x, e.y, 0.75 * e.r, 1.9 * e.r, e.aura, 0.42); P.raz(); P.brume = brume(d); }
-        dessiner(P, BETES + q.i, q.m, e.a, { x, y, s: s * e.r, r: e.r, pente: cam.h / d, teinte: e.teinte, alpha: e.alpha, brume: brume(d), eclair: e.eclair ? rgb(e.eclair) : BLANC, force: e.force ?? 0 });
+        dessiner(P, BETES + q.i, q.m, e.a, { x, y, s: s * e.r, r: e.r, pente: cam.h / d, teinte: e.teinte, alpha: e.alpha, brume: brume(d), eclair: e.eclair ? rgb(e.eclair) : BLANC, force: e.force ?? 0, reperes: e.reperes });
         if (amb.nuit) for (const [X, Y, S, c] of LAMPES.splice(0)) { P.mode = 2; P.add = 1; P.teinte = rgb(c); P.alpha = 0.34 * (e.lampe ?? 1); P.params(0); P.fixer(); P.rect(X - S * 0.9, Y - S * 0.9, S * 1.8, S * 1.8); } else LAMPES.length = 0;
       } else if (type === 2) { if (e.lueur) { lueur(e.x, e.y, (e.z ?? 0) + 0.35, 0.95 * (e.k ?? 1), e.lueur, 0.5 + 0.15 * sin(t * 4 + e.x)); P.raz(); P.brume = brume(d); } P.alpha = e.alpha ?? 1; if (e.teinte) P.teinte = rgb(e.teinte); image(e.decor ? DECOR : OBJETS, (e.decor ? D : G)[e.g], e.x, e.y, e.k ?? 1, { z: e.z ?? 0, a: e.a ?? 0, sx: e.sx ?? 1, miroir: e.m ?? 1 }); }
       else grain(e, d);
@@ -158,8 +158,15 @@ export function creerScene(toile) {
   }
 
   return {
-    P, cam, particule, preparer, habiller, rendre, vue, taille(l, h, r) { LE = l; HE = h; P.taille(l, h, r); }, secouer: e => { e.choc = 1; }, get arbres() { return arbres; }, get region() { return region; },
-    /** Portrait d'une bête sur une toile ordinaire, pour les menus. */
-    portrait(corps, act, l, h, { s = 1, x = 0.5, y = 0.9 } = {}) { return null; },
+    P, cam, particule, preparer, habiller, rendre, vue, taille(l, h, r) { LE = l; HE = h; P.ratio = r; P.taille(l, h, r); }, secouer: e => { e.choc = 1; }, get arbres() { return arbres; }, get region() { return region; },
+    squelette: cle => pages[cle]?.m, reposer: cle => reposer(pages[cle].m),
+    /** Portrait d'une bête sur une toile ordinaire, pour les menus. Peint une seule fois, à faire avant preparer(). */
+    portrait(cle, corps, id, humeur = 'content') {
+      if (portraits[cle]) return portraits[cle];
+      const T = 240, m = peindre(corps, 130, 1024), a = acteur(1), A = { ...AMBIANCES[id], monde: [130, 80], nuit: null, vignette: 0 }, avant = [LE, HE, P.ratio ?? 1], [hx, hy, hr] = m.dos[5], s = T / Math.max(2.3, hr * 4.1);
+      P.envoyer(BETES, m.toile); m.toile.width = 0; for (let i = 0; i < 40; i++) animer(a, m, { vx: 0, vy: 0, sens: 1, humeur, regard: { x: 1, y: 0.1 }, r: 1 }, 1 / 30); a.tCligne = 1;
+      P.taille(T, T, 1); P.debut(); P.passe('monde'); dessiner(P, BETES, m, a, { x: T * 0.47 - hx * s, y: T * 0.56 + (m.sol - hy) * s, s, r: 1, pente: 0.3 }); P.fin({ x: 60, y: 40, s: 40, hz: T * 0.62, h: 4, d: 14 }, A, 3);
+      const t = Object.assign(document.createElement('canvas'), { width: T, height: T }); t.getContext('2d').drawImage(toile, 0, 0); P.taille(...avant); return portraits[cle] = t;
+    },
   };
 }

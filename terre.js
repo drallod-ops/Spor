@@ -124,6 +124,9 @@ const presDe = (m, o, d) => membres(m).filter(b => dist(b, o) < d);
 function peupler(m) {
   const { joueur: j, partie: p, terrain: ter, R } = m, T = p.terre, P = T.peuples[R.rodeur];
   const ici = m.betes.filter(b => b.role === 'chasseur' && !b.assaut).length, loinDe = o => dist(o, j) > 24 && dist(o, T.taniere) > 13 && dist(o, ter.village) > 17 && dist(o, ter.carrefour) > 9 && ter.sol(o.x, o.y) !== 'eau';
+  // Ceux qui restaient à la maison sortent quand le village se vide
+  const C = peuple(m), dehors = m.betes.filter(b => b.nom && (b.role === 'clan' || b.invite) && !b.enfant && !b.fini);
+  if (C.issue !== 'disparu' && dehors.length < Math.min(7, C.pop)) { const nom = (C.noms ?? []).find(n => !dehors.some(b => b.nom === n)); if (nom) { const b = villageois(m, nom, 2 + Math.floor(m.alea() * 5)), V = ter.village; Object.assign(b, { x: V.x + (m.alea() < 0.5 ? -4.5 : 4.5), y: V.y - 4.4 }); emouvoir(b, 'surpris', 'question', 2); } }
   const veut = Math.min(P.pop, 3 + +(T.niveau > 2) + famine(T, m.region));
   for (let n = ici, e = 0; n < veut && e < 30; e++) { const o = { x: 26 + m.alea() * (L - 32), y: 5 + m.alea() * (H - 10) }; if (loinDe(o)) { creerBete(m, R.rodeur, o.x, o.y); n++; } }
 }
@@ -192,6 +195,7 @@ export function pas(m, dt, e) {
     if (!j.tCharge) avancer(m, j, e.x * k, e.y * k, 5 * st.vitesse * (h ? 0.85 : 1) * (j.tapi ? 0.48 : 1) * (j.dresse ? 0.2 : 1), 7, dt);
     if (e.cri && !m.tCri) crier(m);
     if (e.chant && peutChanter(m)) chanter(m);
+    if (e.vise) { m.vise = e.vise; m.tVise = 6; } if (m.vise && ((m.tVise -= dt) <= 0 || m.vise.fini || dist(m.vise, j) > 6)) m.vise = null; // à qui tu t'adresses, quand ils sont plusieurs
     if (e.ordre) ordonner(m, e.ordre);
     if (e.action) agir(m, e.action);
     if (m.duel || m.dodo) return;
@@ -304,19 +308,21 @@ function vivreVoleur(m, b, dt) {
   fuir(m, b, j, v * (b.tresor ? 0.93 : 1), dt); if (dj > 34) { b.fini = true; if (b.tresor) finSituation(m, false); }
 }
 
+/** Combien d'amis, ou de soumis, il faut : moins si le village est presque vide. */
+const besoin = P => Math.max(1, Math.min(COMBIEN, P.pop));
 const chefPretPour = m => {
   const P = peuple(m); if (!m.chef || P.pop <= 0 || P.issue === 'allie') return null;
-  if (P.c >= SEUIL_AMI && P.amis.length >= COMBIEN && !P.faute && (P.cle || !m.R.cle)) return 'ami';
-  return !P.issue && P.k >= SEUIL_CRAINTE && P.plies.length >= COMBIEN && (m.region !== 'crocs' || P.cle) ? 'duel' : null;
+  if (P.c >= SEUIL_AMI && P.amis.length >= besoin(P) && !P.faute && (P.cle || !m.R.cle)) return 'ami';
+  return !P.issue && P.k >= SEUIL_CRAINTE && P.plies.length >= besoin(P) && (m.region !== 'crocs' || P.cle) ? 'duel' : null;
 };
 export const chefPret = chefPretPour;
 /** Ce qui reste à faire pour être reçu par le chef, en ami ou en rival. */
 export function etapes(m) {
-  const P = peuple(m), R = m.R, cle = R.cle && { txt: R.cle, n: m.region === 'crocs' ? P.rang : +P.cle, max: m.region === 'crocs' ? 3 : 1 };
+  const P = peuple(m), R = m.R, N = besoin(P), qui = N > 1 ? `${N} ${NATURE[R.clan].pl}` : `1 ${NATURE[R.clan].nom}`, cle = R.cle && { txt: R.cle, n: m.region === 'crocs' ? P.rang : +P.cle, max: m.region === 'crocs' ? 3 : 1 };
   const pas_ = l => l.filter(Boolean).map(e => ({ ...e, ok: e.n >= e.max }));
   return {
-    ami: pas_([P.faute > 1 && { txt: 'Te racheter : cadeaux, secours, services', n: 4 - P.faute, max: 3 }, P.faute === 1 && { txt: 'T’incliner devant le chef', n: 0, max: 1 }, { txt: `Devenir l’ami de ${COMBIEN} ${NATURE[R.clan].pl}`, n: Math.min(COMBIEN, P.amis.length), max: COMBIEN }, { txt: 'Gagner leur confiance', n: Math.max(0, Math.round(P.c)), max: SEUIL_AMI, jauge: true }, cle]),
-    duel: pas_([{ txt: `Faire plier ${COMBIEN} ${NATURE[R.clan].pl}`, n: Math.min(COMBIEN, P.plies.length), max: COMBIEN }, { txt: 'Te faire craindre', n: Math.round(P.k), max: SEUIL_CRAINTE, jauge: true }, m.region === 'crocs' && cle]),
+    ami: pas_([P.faute > 1 && { txt: 'Te racheter : cadeaux, secours, services', n: 4 - P.faute, max: 3 }, P.faute === 1 && { txt: 'T’incliner devant le chef', n: 0, max: 1 }, { txt: `Devenir l’ami de ${qui}`, n: Math.min(N, P.amis.length), max: N }, { txt: 'Gagner leur confiance', n: Math.max(0, Math.round(P.c)), max: SEUIL_AMI, jauge: true }, cle]),
+    duel: pas_([{ txt: `Faire plier ${qui}`, n: Math.min(N, P.plies.length), max: N }, { txt: 'Te faire craindre', n: Math.round(P.k), max: SEUIL_CRAINTE, jauge: true }, m.region === 'crocs' && cle]),
   };
 }
 /** La clé d'une région : l'épreuve propre à chaque peuple. */
@@ -360,6 +366,8 @@ function vivreClan(m, b, dt) {
     if (vitesse(j) > 3 && !j.cachee) { b.menace = j; b.fuite = 1.4; b.calme = 0; if (!b.emo) emouvoir(b, 'surpris', 'exclam', 1.2); if (!b.sursauts) { b.sursauts = 1; evt(m, 'sursaut', { b }); } return; }
     if (vitesse(j) < 0.6 && dj > 2.2) { b.calme = (b.calme ?? 0) + dt; if (b.calme > 1) { vers(m, b, j, 2, 3, dt); if (!b.emo) emouvoir(b, 'surpris', 'question', 1.6); return; } }
   }
+  const loin = dist(b, b.poste ?? chez); // un champion rejoint l'arène, les autres rentrent chez eux : ta présence ne les cloue pas en route
+  if (loin > (b.champion ? 3 : 9)) { vers(m, b, b.poste ?? chez, Math.min(v * 0.7, 3.2), 3, dt); return; }
   if (dj < 5.5 && !m.mort) {
     regarder(b, j);
     if (!b.tSalut) { b.tSalut = 16 + m.alea() * 8; const g = b.ami || at === 'allie' ? ['content', 'coeur'] : b.plie || at === 'soumis' ? ['peur', 'points'] : at === 'mefiant' || at === 'hostile' ? ['mefiant', 'rogne'] : at === 'cordial' || at === 'ami' ? ['content', 'note'] : ['normal', 'question']; emouvoir(b, ...g, 1.8); }
@@ -385,6 +393,11 @@ function suivre(m, b, dt, v) {
   if (d > 0.6) vers(m, b, o, Math.min(v * 1.25, d * 2.2), 6, dt); else { stop(m, b, dt); if (vitesse(j) < 0.3) regarder(b, { x: j.x + j.sens * 4, y: j.y }); }
 }
 
+/** Un coin sauvage, loin des villages et des tanières. */
+function coin(m) {
+  const ter = m.terrain; for (let i = 0; i < 24; i++) { const o = { x: 18 + m.alea() * (L - 25), y: 7 + m.alea() * (H - 14) }; if (dist(o, ter.village) > 19 && dist(o, m.partie.terre.taniere) > 13 && dist(o, ter.carrefour) > 11 && ter.sol(o.x, o.y) !== 'eau') return o; }
+  return { x: 62, y: 9 };
+}
 /** Rôdeurs et gardiens : ils repèrent, poursuivent, puis se lassent. */
 function vivreFauve(m, b, dt) {
   const { joueur: j, terrain: ter, partie: p } = m, T = p.terre, garde = b.role === 'garde', v = b.n.vit, dj = m.mort ? 99 : ecart(b, j), P = T.peuples[b.espece];
@@ -417,9 +430,11 @@ function vivreFauve(m, b, dt) {
   b.mode = 'balade';
   if (garde) { const o = { x: b.arbre.x + 2.8, y: b.arbre.y + 1.9 }; if (dist(o, b) > 0.8) vers(m, b, o, 2, 3, dt); else { b.mode = 'dort'; stop(m, b, dt); } return; }
   if ((b.flair = Math.max(0, (b.flair ?? 0) - dt)) && !j.cachee && !m.mort) { b.cap = Math.atan2(j.y - b.y, j.x - b.x) + Math.sin(m.t + b.r * 40) * 0.5; avancer(m, b, Math.cos(b.cap), Math.sin(b.cap), 2.9, 2, dt); return; }
-  if (m.alea() < dt * 0.4) b.cap += (m.alea() - 0.5) * 2;
-  const V = ter.village; if (b.x < 18 || b.x > L - 6 || b.y < 6 || b.y > H - 6 || dist(b, V) < 16 || dist(b, T.taniere) < 11 || dist(b, ter.carrefour) < 8) b.cap = Math.atan2(H / 2 - b.y + (b.y > V.y ? 14 : -14) * +(dist(b, V) < 20), (dist(b, V) < 20 ? b.x - V.x : 66 - b.x)) + (m.alea() - 0.5) * 0.6;
-  avancer(m, b, Math.cos(b.cap), Math.sin(b.cap), 2, 2, dt);
+  // En vadrouille : un coin après l'autre, en contournant les endroits habités
+  if (!b.but || dist(b, b.but) < 2 || (b.tBut -= dt) <= 0) { b.but = coin(m); b.tBut = 14 + m.alea() * 10; }
+  let dx = b.but.x - b.x, dy = b.but.y - b.y; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+  for (const [o, r] of [[ter.village, 17], [T.taniere, 11], [ter.carrefour, 9]]) { const d = dist(b, o) || 1; if (d < r) { const k = 2.2 * (1 - d / r) + 0.6; dx += (b.x - o.x) / d * k; dy += (b.y - o.y) / d * k; } }
+  b.cap = Math.atan2(dy, dx) + Math.sin(m.t * 0.7 + b.r * 50) * 0.35; avancer(m, b, Math.cos(b.cap), Math.sin(b.cap), 2, 2, dt);
 }
 
 function vivreAllie(m, b, dt) {
@@ -792,16 +807,37 @@ export const toutRegle = T => ORDRE.every(r => reglee(T, r));
 
 // ───────────── Boutons selon l'endroit ─────────────
 
+/** Vers quoi avancer maintenant : une phrase, et l'endroit où regarder. */
+export function objectif(m) {
+  const { partie: p, terrain: ter, R } = m, T = p.terre, V = ter.village, s = m.situation, P = peuple(m), nom = NATURE[R.clan];
+  if (m.final) { const c = m.betes.find(b => b.role === 'chef' && !b.regle); return { txt: c ? (c.rebelle ? `${c.n.nom} te défie : réponds !` : `Va saluer ${c.n.nom}`) : 'Le Grand Rassemblement', cible: c, g: 'couronne2' }; }
+  if (m.partenaire) return { txt: 'Rejoins ton partenaire', cible: m.partenaire, g: 'coeur', urgent: true };
+  if (m.joueur.porte?.vole) return { txt: 'Rends le trésor au village', cible: V, g: m.joueur.porte.g, urgent: true };
+  if (s) {
+    const n = s.b.nom ?? s.b.n.nom, reste = 1 - s.t / s.max;
+    if (s.type === 'perdu') return s.b.mode === 'suit' ? { txt: `Ramène ${n} au village`, cible: V, g: 'main', urgent: true, reste } : { txt: `${n} s’est perdu`, cible: s.b, g: 'larme', urgent: true, reste };
+    if (s.type === 'attaque') return { txt: `${n} se fait attaquer !`, cible: s.fauve, g: 'exclam', urgent: true, reste };
+    if (s.type === 'voleur') return { txt: `Rattrape ${s.b.n.f ? 'la' : 'le'} ${n} !`, cible: m.objets.find(o => o.vole) ?? s.b, g: s.b.tresor ?? 'sac', urgent: true, reste };
+    if (s.type === 'demande') return { txt: `${n} voudrait ${CHOSES[s.g].nom}`, cible: m.joueur.porte?.g === s.g ? s.b : null, g: s.g, urgent: true, reste };
+  }
+  if (T.rassemblement) return { txt: 'Retourne dans la Grande Prairie', cible: m.commere, g: 'couronne2' };
+  if (P.issue) return { txt: toutRegle(T) ? 'Les quatre peuples t’attendent : va voir la Commère' : 'Une autre région t’attend : va voir la Commère', cible: m.commere, g: 'fleche' };
+  const pret = chefPretPour(m); if (pret) return { txt: pret === 'ami' ? `${m.chef.n.nom} veut te voir` : `Défie ${m.chef.n.nom} !`, cible: m.chef, g: 'couronne2' };
+  const E = etapes(m), part = l => l.reduce((a, e) => a + Math.min(1, e.n / e.max), 0) / l.length, dur = part(E.duel) > part(E.ami) + 0.05, e = (dur ? E.duel : E.ami).find(e => !e.ok) ?? E.ami[0];
+  const cible = e.txt === R.cle ? (m.region === 'crocs' ? m.betes.find(b => b.champion) ?? ter.arene : m.region === 'marais' && m.joueur.porte?.g === 'perle' ? m.chef : m.region === 'marais' ? m.objets.find(o => o.g === 'perle' && !o.h) ?? null : V) : V;
+  return { txt: e.jauge ? `${e.txt} : ${e.n}/${e.max}` : e.max > 1 ? `${e.txt} (${e.n}/${e.max})` : e.txt, cible, g: dur ? 'griffe' : 'coeur', dur };
+}
+
 /** Ce que le joueur peut faire là où il est. */
 export function actions(m) {
   const { joueur: j, partie: p, terrain: ter } = m, T = p.terre, l = [];
   if (m.mort || m.duel || m.choix || m.prise || m.danse || m.dodo) return l;
   const chef = m.chef && ecart(m.chef, j) < 3 ? chefPretPour(m) : null, P = peuple(m);
-  const pres = m.betes.filter(b => !b.allie && !b.fini && !b.fuite && !b.enfant && b.role !== 'voleur' && !b.suit && !b.boude && ecart(b, j) < 2.7).sort((a, c) => (c === m.chef && !!chef) - (a === m.chef && !!chef) || ecart(a, j) - ecart(c, j)), b = pres[0];
-  const donner = j.porte && m.betes.filter(b => !b.allie && !b.fini && !b.enfant && b.role !== 'voleur' && (!b.fuite || b.role === 'chasseur') && ecart(b, j) < (b.role === 'chasseur' ? 6 : 3)).sort((a, c) => (c.veut === j.porte.g) - (a.veut === j.porte.g) || (j.porte.g === 'perle' ? (c === m.chef) - (a === m.chef) : 0) || (j.porte.vole ? (c.role === 'clan') - (a.role === 'clan') : 0) || ecart(a, j) - ecart(c, j))[0];
+  const pres = m.betes.filter(b => !b.allie && !b.fini && !b.fuite && !b.enfant && b.role !== 'voleur' && !b.suit && !b.boude && ecart(b, j) < 2.7).sort((a, c) => (c === m.vise) - (a === m.vise) || (c === m.chef && !!chef) - (a === m.chef && !!chef) || ecart(a, j) - ecart(c, j)), b = m.final ? pres.find(b => b.role === 'chef' && !b.regle) : pres[0];
+  const donner = j.porte && m.betes.filter(b => !b.allie && !b.fini && !b.enfant && b.role !== 'voleur' && (!b.fuite || b.role === 'chasseur') && ecart(b, j) < (b.role === 'chasseur' ? 6 : 3)).sort((a, c) => (c === m.vise) - (a === m.vise) || (c.veut === j.porte.g) - (a.veut === j.porte.g) || (j.porte.g === 'perle' ? (c === m.chef) - (a === m.chef) : 0) || (j.porte.vole ? (c.role === 'clan') - (a.role === 'clan') : 0) || ecart(a, j) - ecart(c, j))[0];
   if (donner) l.push({ id: 'offrir', txt: j.porte.vole && j.porte.de === clanDe(donner.espece) ? 'Rendre' : donner.role === 'chasseur' ? 'Lancer' : 'Offrir', b: donner, g: j.porte.g });
   if (b) {
-    if (m.final) { if (b.role === 'chef' && !b.regle) l.push({ id: 'aborder', txt: b.rebelle ? 'Répondre' : 'Saluer', b, g: b.rebelle ? 'griffe' : 'coeur' }); }
+    if (m.final) l.push({ id: 'aborder', txt: b.rebelle ? 'Répondre' : 'Saluer', b, g: b.rebelle ? 'griffe' : 'coeur' });
     else if (b === m.chef) { if (chef) l.push({ id: chef === 'ami' ? 'alliance' : 'defier', txt: chef === 'ami' ? 'Alliance' : 'Défier', b, g: 'couronne2' }); else if (P.faute === 1) l.push({ id: 'incliner', txt: 'Pardon', b, g: 'larme' }); else l.push({ id: 'aborder', txt: 'Aborder', b, g: 'bulle' }); }
     else if (b.role === 'commere') l.push({ id: 'commere', txt: 'Papoter', b, g: 'bulle' });
     else if (!(b.role === 'garde' && b.ami)) l.push({ id: 'aborder', txt: b.role === 'chasseur' ? 'Défier' : 'Aborder', b, g: b.role === 'chasseur' ? 'griffe' : 'bulle' });
@@ -918,7 +954,9 @@ function assembler(m) {
   m.final = { allies: l.filter(r => T.peuples[REGIONS[r].clan].issue === 'allie').length, reste: l.length }; Object.assign(j, { x: V.x, y: V.y + 5, protege: 999 }); m.chef = null;
 }
 function trancherFinal(m, b, issue) {
-  const T = m.partie.terre, P = peuple(m, b.espece); b.regle = true; b.cible = null; b.pv = b.pvMax; b.mode = 'balade';
+  const T = m.partie.terre, P = peuple(m, b.espece);
+  if (issue === 'ennui' || issue === 'lasse') { b.boude = 5; m.joueur.pv = m.joueur.pvMax; emouvoir(b, 'degout', 'points', 4); evt(m, 'boude', { b }); return; } // rien n'est tranché : on reviendra le voir
+  b.regle = true; b.cible = null; b.pv = b.pvMax; b.mode = 'balade';
   if (issue === 'ami' || issue === 'paix') { if (b.rebelle) evt(m, 'reconcilie', { b }); P.issue = 'allie'; P.c = Math.max(P.c, 60); emouvoir(b, 'amour', 'coeur', 6); b.ami = true; }
   else if (issue === 'perdu' || issue === 'fuir') { P.issue = b.rebelle ? 'libre' : P.issue; m.joueur.pv = m.joueur.pvMax; emouvoir(b, 'fier', 'rogne', 5); evt(m, 'libre', { b }); }
   else { P.issue = 'domine'; if (issue === 'humilie') P.c = Math.max(-100, P.c - 30); emouvoir(b, 'peur', 'points', 6); evt(m, 'soumis', { b }); }

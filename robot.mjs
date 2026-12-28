@@ -60,10 +60,11 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
       if (r.cible) { const proie = r.cible.role === 'proie', d = dist(r.cible, j); if (proie && d < 9) e.tapi = d > 4; if (!(proie ? false : vers(r.cible, r.cible.n !== undefined && !r.cible.role ? 1.2 : 0.3))) if (proie) { vers(r.cible); if (d < 5.2) e.bond = true; } return e; }
     }
     // Se faire connaître
-    const A3 = m.terrain.arene && !P.cle && m.betes.find(b => b.champion && !b.boude && !(r.evite.get(b) > m.t)), P2 = m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !(r.evite.get(b) > m.t) && !b.boude && (but === 'ami' ? !b.ami : !b.plie)).sort((x, y) => dist(x, j) - dist(y, j)), c = A3 || P2[0];
-    if (A3) { vers(A3, 1.2); if (a('aborder')?.b === A3) { r.evite.set(A3, m.t + 18); e.action = 'aborder'; } return e; }
+    const A3 = m.terrain.arene && !P.cle && m.betes.find(b => b.champion && !b.boude && !(r.evite.get(b) > m.t)), P2 = m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !(r.evite.get(b) > m.t) && !b.boude && (but === 'ami' ? !b.ami : !b.plie)).sort((x, y) => dist(x, j) - dist(y, j)), c = A3 || P2[0] || (but === 'dur' && m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !b.boude && !(r.evite.get(b) > m.t))[0]);
+    if (m.vise !== (A3 || c)) e.vise = A3 || c;
+    if (A3) { if (dist(A3, m.terrain.arene) > 5) { vers(m.terrain.arene, 4); return e; } vers(A3, 1.2); if (a('aborder')?.b === A3) { r.evite.set(A3, m.t + 18); e.action = 'aborder'; } return e; }
     if (c) {
-      const x = a('aborder'); if (x && x.b.role === 'clan' && (but === 'ami' ? !x.b.ami : !x.b.plie) && !(r.evite.get(x.b) > m.t)) { r.evite.set(x.b, m.t + 18); e.action = 'aborder'; return e; }
+      const x = a('aborder'); if (x && x.b.role === 'clan' && (x.b === c || (but === 'ami' ? !x.b.ami : !x.b.plie)) && !(r.evite.get(x.b) > m.t)) { r.evite.set(x.b, m.t + 18); e.action = 'aborder'; return e; }
       const d = dist(c, j);
       if (m.region === 'marais' && but === 'ami' && !P.cle && P.amis.length > 1) { if (j.porte?.g === 'perle') { vers(m.chef, 2); return e; } const q = m.objets.find(o => o.g === 'perle' && !o.h); if (q) { vers(q); if (a('prendre')) e.action = 'prendre'; return e; } }
       const calme = c?.n.timide && m.betes.some(b => b.role === 'clan' && !b.ami && dist(b, j) < 11);

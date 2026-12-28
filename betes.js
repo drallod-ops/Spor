@@ -269,6 +269,9 @@ function squelette(corps, dos, B) {
   return { dos, pts, W, L, hanches, sol, garde: max(0.04, sol - ventre), nuque: borne((sol - dos[6][1] - dos[6][2]) / 0.95, 0.12, 1), raide: corps.raide ?? 1, haut: sol - haut, long: S.reduce((m, [x, , r]) => max(m, abs(x) + r), 0), anc: (u, v) => { const [x, y, a] = pointCorps(dos, u, v); return { x, y, a, w: poids(borne(u, 0, 6)) }; } };
 }
 
+/** Une patte a glissé le long du corps : seul le squelette change, pas la peinture. */
+export const reposer = M => Object.assign(M, squelette(M.corps, M.dos, M.g.corps));
+
 // ───────────── Humeurs : paupières, pupilles, bouche, oreilles, sourcils ─────────────
 //            paup.h  paup.b  inclin. pupille sourire ouverte oreilles sourcil(h, incl.)
 export const HUMEURS = {
@@ -347,6 +350,12 @@ export function dessiner(P, page, M, a, T) {
   // Au repos le dessin est en coordonnées du corps ; l'os 1 le pose à hauteur des pattes
   osser(1, -1, a.tang * M.raide, vers(tr[0], cp[0], a.py > 0 ? 0.8 : 0.3), tr[1] + 0.2, bx, by, 1 - ec * 0.4, (1 + ec * 0.6) * resp);
   osser(0, 1, -a.tang * 0.3 + a.bal * 0.6, cp[0], cp[1], 0, 0); osser(2, 1, a.cou - a.tang * 0.35, co[0], co[1], 0, 0); osser(3, 2, a.tete - a.tang * 0.4, te[0], te[1], a.px * 0.06, max(0, -a.py) * 0.02);
+  if (T.reperes) { // pour l'éditeur : où est chaque pièce à l'écran, et à quel endroit du corps correspond un point de l'écran
+    const ou = e => { const x = ox(e.w, e.x, e.y), y = oy(e.w, e.x, e.y); return [ex(x, y), ey(x, y)]; }, bas = [0, 1, 0, 0];
+    T.reperes.pieces = M.corps.pieces.map((p, i) => { const h = hanches.find(h => h.p === p), [x, y] = ou(h ? { x: h.x, y: h.y + h.L * 0.55, w: bas } : M.anc(p.u ?? 6, p.v ?? 0)); return { i, x, y }; });
+    T.reperes.dos = M.dos.map(([x, y, r], u) => { const [X, Y] = ou({ x, y, w: poids(u) }); return { x: X, y: Y, r: r * S }; });
+    T.reperes.place = (X, Y) => { let q = null, b = 1e9; for (let u = -0.4; u <= 6.4; u += 0.1) for (let v = -1.1; v <= 1.1; v += 0.1) { const [x, y] = ou(M.anc(u, v)), d = hypot(x - X, y - Y); if (d < b) { b = d; q = { u, v, d }; } } return q; };
+  }
   P.mode = 0; P.page = page; P.alpha = T.alpha ?? 1; P.brume = T.brume ?? 0; P.eclair = T.eclair ?? 0; P.forceEclair = T.force ?? 0; P.add = 0;
   const T1 = T.teinte ?? 0xffffff, T2 = mulTeinte(T1, LOIN), pas = a.ph, st = 0.6 - 0.16 * borne(a.v / (6 * (T.r ?? 1)), 0, 1), amp = a.foulee ? a.foulee * st / 2 / (T.r ?? 1) * borne(a.v * 1.4, 0, 1) : 0, plat = T.pente ?? 0.4;
   const teinter = t => { P.teinte = t; P.fixer(); };

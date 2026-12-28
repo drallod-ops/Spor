@@ -2,6 +2,14 @@
 // dos = 7 points [x, y, rayon] de la croupe au museau ; u = place le long du dos (0 à 6), v = -1 dessus, 1 dessous.
 const P = (id, u, plus) => ({ id, ...(u === undefined ? {} : { u }), ...plus });
 export const DOS_JOUEUR = [[-0.8, -0.1, 0.27], [-0.52, -0.05, 0.45], [-0.16, 0, 0.5], [0.2, -0.1, 0.46], [0.42, -0.48, 0.38], [0.54, -0.94, 0.64], [1.2, -0.66, 0.31]];
+/** Corps modelé dans l'éditeur : forme = [museau, tête, poitrail, ventre, croupe, cou], 1 = taille normale. */
+export function dosJoueur([mu, te, po, ve, cr, co]) {
+  const k = [cr, cr, ve, po, co, te, mu], d = DOS_JOUEUR.map(([x, y, r], i) => [x, y, r * k[i]]);
+  d[0][0] -= (cr - 1) * 0.3; d[5][1] -= (te - 1) * 0.42 + (co - 1) * 0.12; d[6][1] -= (te - 1) * 0.3 + (co - 1) * 0.12; d[6][0] += (te - 1) * 0.45 + (mu - 1) * 0.4; return d;
+}
+/** Ce que le peintre attend, à partir du corps enregistré dans la partie. */
+export const corpsJoueur = c => ({ c1: c.c1, c2: c.c2, motif: c.motif, iris: '#7a3fb0', fin: true, dos: dosJoueur(c.forme.length > 5 ? c.forme : [...c.forme, 1]), pieces: c.pieces.map(p => ({ ...p, ...(p.id === 'queue' && { k: 0.8 }), ...(estLibre(p) || { u: undefined, v: undefined }) })) });
+const estLibre = p => !['bec', 'crocs', 'trompe'].includes(p.id); // la bouche reste au bout du museau
 const OISEAU = [[-0.44, 0.02, 0.2], [-0.32, 0.02, 0.36], [-0.1, 0.05, 0.47], [0.1, -0.06, 0.47], [0.2, -0.34, 0.43], [0.27, -0.62, 0.46], [0.66, -0.52, 0.2]];
 
 export const CORPS = {

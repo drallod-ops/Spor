@@ -229,7 +229,7 @@ export function ecranTerre(o) {
     const a = Math.atan2((q.y - j.y) * 0.62, q.x - j.x), rx = L / 2 - o.marges.x - 34, haut = 66, by = H - 40, cy = (haut + by) / 2, k = min(rx / abs(cos(a) || 1e-6), (by - haut) / 2 / abs(sin(a) || 1e-6)); let x = L / 2 + cos(a) * k, y = cy + sin(a) * k;
     const bouton = $('b-chant').hidden ? 150 : 210; if (y > H - bouton && x > L - 270) { y = H - bouton - 10; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
     if (x < L * 0.4 && y > H - 90) y = H - 90;
-    for (const [X2, Y2] of reperes) if (abs(X2 - x) < 40 && abs(Y2 - y) < 40) y = Y2 - 42; reperes.push([x, y]); // jamais deux flèches l'une sur l'autre
+    for (const [X2, Y2] of reperes) if (abs(X2 - x) < 40 && abs(Y2 - y) < (fort ? 56 : 40)) y = Y2 - (fort ? 58 : 42); reperes.push([x, y]); // jamais deux flèches l'une sur l'autre
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.arc(0, 0, 18, 0.55, PI * 2 - 0.55); c.lineTo(28, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
     if (typeof icone === 'string') picto(icone, x, y + (PIEDS_AU_SOL.has(icone) ? 9 : 0), 22); else icone(x, y);
     if (fort) ecrire(`${round(dist(q, j))} m`, x, y + 34, 12);

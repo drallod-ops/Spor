@@ -70,7 +70,6 @@ export function surFace(u) {
     mal({ x, y }) { Son.jouer('mal'); navigator.vibrate?.(40); u.secouer(1.2); flash.t = 0.35; flash.coul = '255,60,60'; u.eclats({ x, y, z: 0.9 }, '#ff6f7d', 14, 4.5); mot('Aïe !', { x: x - 0.4, y, z: haut(o.monde.joueur) + 0.3 }, ROUGE, 28); },
     pouet({ x, y }) { Son.jouer('pouet'); for (let i = 0; i < 6; i++) u.S.particule({ type: 'poudre', x: x + (Math.random() - 0.5), y: y + 0.1, z: 0.5 + Math.random(), vx: (Math.random() - 0.5) * 2, vz: 0.6, vie: 0.9, r: 1.1, coul: '#b7f06a', alpha: 0.7 }); mot('Pouêt !', { x, y, z: 2.2 }, '#c9f76a', 24); },
     temps({ g, b }) { tenue(b).chante = g === 'tap' ? 0.4 : 0; Son.jouer(`geste-${g}`); },
-    aToi() { mot('À toi !', { X: u.L / 2, Y: u.H - u.bas - 98 }, OR, 26, null, 0.8); },
     note({ g, juste, net }) { if (juste) { Son.jouer(`geste-${g}`); if (g === 'tap') u.chanter(); if (net) Son.jouer('coeur'); } else Son.jouer('rate'); },
     battement() { Son.jouer('tic'); },
     pousse({ x, y }) { Son.jouer('tic'); u.S.particule({ type: 'poudre', x: x - 0.4, y: y + 0.1, z: 0.1, vx: -1.6, vz: 0.6, vie: 0.5, r: 0.7, coul: '#ffffff', alpha: 0.6 }); u.secouer(0.18); },

@@ -105,7 +105,7 @@ void main(){ vec2 s=vec2(gl_FragCoord.x/u_dpr,u_ecran.y-gl_FragCoord.y/u_dpr); f
 // Dernière couche : lumière de nuit, teinte du haut et du bas, vignette
 const VOILE = `#version 300 es
 precision highp float; uniform sampler2D u_lum; uniform vec2 u_ecran; uniform float u_dpr, u_nuit, u_vignette; uniform vec3 u_haut, u_bas; out vec4 o;
-void main(){ vec2 q=gl_FragCoord.xy/(u_ecran*u_dpr); vec3 c=mix(u_bas,u_haut,q.y); if(u_nuit>.5) c*=min(texture(u_lum,q).rgb,vec3(1.35)); vec2 p=(q-.5)*vec2(1.,.92); c*=1.-u_vignette*smoothstep(.28,.78,length(p)); o=vec4(c*.5,1.); }`;
+void main(){ vec2 q=gl_FragCoord.xy/(u_ecran*u_dpr); vec3 c=mix(u_bas,u_haut,q.y); if(u_nuit>.5) c*=min(texture(u_lum,q).rgb,vec3(1.35)); vec2 p=(q-.5)*vec2(1.,q.y>.5?.5:.92); c*=1.-u_vignette*smoothstep(.28,.78,length(p)); o=vec4(c*.5,1.); }`;
 
 export function creerPinceau(toile, reprise) {
   const gl = toile.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });

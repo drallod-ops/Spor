@@ -60,7 +60,7 @@ export const NIVEAUX = ['Poussière', 'Virgule', 'Haricot', 'Patate', 'Gros morc
 export const SEUILS = [35, 90, 160, 230, 300];
 export const MOTIFS = ['uni', 'pois', 'rayures', 'taches', 'masque'];
 export const places = niveau => 3 + niveau;
-export const capacite = p => (p.phase === 2 ? 8 + p.terre.niveau : places(p.niveau));
+export const capacite = p => (p.phase === 2 ? 9 + p.terre.niveau : places(p.niveau));
 export const rayonPalier = n => 20 * 1.42 ** (n - 1);
 
 // forme = 5 rayons (avant, avant-côté, côté, arrière-côté, arrière), en miroir gauche/droite
@@ -156,7 +156,7 @@ export function valider(d) {
   const niveauTerre = Math.round(nb(terre?.niveau, 1, 5)), max = capacite({ phase: terre ? 2 : 1, niveau, terre: { niveau: niveauTerre } });
   const pieces = d.corps.pieces.map(piece).filter(Boolean).slice(0, max);
   if (!pieces.some(p => estBouche(p.id))) pieces.splice(0, pieces.length >= max ? 1 : 0, terre ? P2('bec') : P('ventouse'));
-  if (terre) for (const u of [3, 0.8]) if (pieces.filter(p => estPatte(p.id)).length < 1 + +(u < 1 && terre.v !== 2)) pieces.splice(1, pieces.length >= max ? 1 : 0, P2('petitespattes', u));
+  if (terre) for (const u of [3, 0.8]) if (!pieces.some(p => estPatte(p.id) && (terre.v === 2 || Math.abs(p.u - u) < 1))) pieces.splice(1, pieces.length >= max ? 1 : 0, P2('petitespattes', u));
   const perdue = d.perdue && piece(d.perdue.piece);
   const point = o => ({ x: nb(o?.x, -1e7, 1e7, 0), y: nb(o?.y, -1e7, 1e7, 0) });
   const forme = Array.isArray(d.corps.forme) ? d.corps.forme : [];

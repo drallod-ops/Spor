@@ -1,5 +1,5 @@
 // La terre ferme : quatre régions, la cueillette, la chasse et la vie des clans. Règles sans affichage (voir test-terre.mjs).
-import { P2, PIECES2, DE_BASE2, VERS_TERRE, MODES, PRIX_CHANT, estBouche, estPatte, styleDominant } from './sim.js';
+import { P2, PIECES2, DE_BASE2, VERS_TERRE, MODES, PRIX_CHANT, capacite, estBouche, estPatte, styleDominant } from './sim.js';
 import { REGIONS, ORDRE, NATURE, NOMS_BANDE, CHOSES, L, H, creerTerrain, clanDe } from './regions.js';
 import { CARACTERES, COMBIEN, SEUIL_AMI, SEUIL_CRAINTE, apprendre, attitude, effet, famine, nouveauJour, nouveauxPeuples, perte, reglee, retentir } from './social.js';
 import { ouvrir, pasDuel, prestance, zoneDe } from './duel.js';
@@ -358,7 +358,7 @@ function vivreClan(m, b, dt) {
   const furieux = b.vengeur || (at === 'hostile' && P.k < 50 && b.role === 'clan' && !b.ami && dist(j, V) < V.r + 7);
   if (furieux && dj < (b.vengeur ? 40 : 9) && visible(m) > 0 && !j.protege && !b.repos) { b.mode = 'chasse'; if (!b.emo) emouvoir(b, 'colere', 'rogne', 1.5); vers(m, b, j, v * 0.98, 3, dt); return; }
   b.mode = 'balade';
-  if (at === 'terrifie' && !b.ami && b.role === 'clan' && dj < 5.5) { // qui court fait fuir ; qui marche les cloue sur place
+  if (at === 'terrifie' && !b.ami && !b.champion && b.role === 'clan' && dj < 5.5) { // qui court fait fuir ; qui marche les cloue sur place
     if (!b.emo) emouvoir(b, 'peur', 'larme', 1.4); if (vitesse(j) > 3 && !j.cachee) { b.menace = j; b.fuite = 1; } else { b.geste = 'tremble'; regarder(b, j); stop(m, b, dt); } return;
   }
   if (b.n.timide && !b.ami && b.role === 'clan' && !P.issue && dj < 7.5) {
@@ -676,19 +676,21 @@ export function acte(m, a, b, { force = false } = {}) {
     const e = effet(o.espece, q); o.c = borne(o.c + e.c * 0.8, -100, 100); o.k = borne(o.k + e.k * 0.8, 0, 100);
     if (o !== b && !o.emo) { if (e.c > 3) emouvoir(o, 'content', 'coeur', 2); else if (e.k > 9) emouvoir(o, 'peur', 'larme', 2); else if (e.c < -3) emouvoir(o, 'colere', 'rogne', 2); }
     if (o.role === 'proie') { if (!especes.has(o.espece)) { especes.add(o.espece); apprendre(T, o.espece, q, 0.6); } continue; }
-    if ((o.role === 'clan' || o.role === 'chef') && !porteur && Math.abs(e.c) + Math.abs(e.k) >= 4 && (!o.nouvelle || Math.abs(effet(o.espece, o.nouvelle.q).c) < Math.abs(e.c))) { porteur = o; o.nouvelle = { q, t: 1.2 + m.alea(), mauvais: e.c < 0 }; o.raconte = undefined; }
+    if ((o.role === 'clan' || o.role === 'chef') && !porteur && Math.abs(e.c) + Math.abs(e.k) >= 4 && (!o.nouvelle || Math.abs(effet(o.espece, o.nouvelle.q).c) < Math.abs(e.c))) { porteur = o; o.nouvelle = { q, t: 1.2 + m.alea(), mauvais: -e.c > e.k }; o.raconte = undefined; }
   }
   if (m.commere && !m.commere.fini && dist(m.commere, b) < 14) retentir(T, q);
-  if (force && !porteur) { const d = apprendre(T, m.R.clan, q, 0.8); evt(m, 'rumeur', { b: null, q, ...d }); }
+  // Au milieu du village, inutile de courir le raconter : tout le monde a vu
+  const V = m.terrain.village; if (porteur && dist(b, V) < V.r && vus.filter(o => o !== b && (o.role === 'clan' || o.role === 'chef')).length > 1) raconter(m, porteur, true);
+  else if (force && !porteur) { const d = apprendre(T, m.R.clan, q, 0.8); evt(m, 'rumeur', { b: null, q, ...d }); }
   else if (!porteur && b.role === 'clan' && effet(b.espece, q).c < -3) evt(m, 'niVuNiConnu', { q });
   else if (porteur && porteur.nouvelle.mauvais && dist(porteur, m.terrain.village) > m.terrain.village.r) evt(m, 'temoin', { b: porteur, q });
   return porteur;
 }
-function raconter(m, b) {
-  const { q } = b.nouvelle, T = m.partie.terre, clan = clanDe(b.espece), mauvais = effet(clan, q).c < 0, bavard = b.car === 'bavard'; b.nouvelle = null;
-  const avocat = mauvais && m.betes.find(o => o !== b && o.ami && o.role === 'clan' && !o.fini && !o.enfant), d = apprendre(T, clan, q, (bavard ? 1.25 : 0.92) * (avocat ? 0.6 : 1));
+function raconter(m, b, vu = false) {
+  const { q } = b.nouvelle, T = m.partie.terre, clan = clanDe(b.espece), mauvais = effet(clan, q).c < 0, bavard = !vu && b.car === 'bavard'; b.nouvelle = null;
+  const avocat = mauvais && m.betes.find(o => o !== b && o.ami && o.role === 'clan' && !o.fini && !o.enfant), d = apprendre(T, clan, q, (vu ? 1 : bavard ? 1.25 : 0.92) * (avocat ? 0.6 : 1));
   for (const o of m.betes) if (o !== b && o.role === 'clan' && !o.enfant) { o.c = borne(o.c + d.c * 0.6, -100, 100); o.k = borne(o.k + d.k * 0.6, 0, 100); if (!o.emo && dist(o, b) < 6) emouvoir(o, d.c > 2 ? 'content' : d.c < -2 ? 'colere' : 'surpris', d.c > 2 ? 'note' : 'exclam', 1.5); }
-  retentir(T, q); evt(m, 'rumeur', { b, q, ...d, ragot: bavard, avocat: avocat || null }); verifier(m);
+  retentir(T, q); evt(m, 'rumeur', { b, q, ...d, vu, ragot: bavard, avocat: avocat || null }); verifier(m);
 }
 /** Prévient quand l'opinion du clan bascule ou que le chef est prêt à te recevoir. */
 function verifier(m) {
@@ -824,7 +826,7 @@ export function objectif(m) {
   if (P.issue) return { txt: toutRegle(T) ? 'Les quatre peuples t’attendent : va voir la Commère' : 'Une autre région t’attend : va voir la Commère', cible: m.commere, g: 'fleche' };
   const pret = chefPretPour(m); if (pret) return { txt: pret === 'ami' ? `${m.chef.n.nom} veut te voir` : `Défie ${m.chef.n.nom} !`, cible: m.chef, g: 'couronne2' };
   const E = etapes(m), part = l => l.reduce((a, e) => a + Math.min(1, e.n / e.max), 0) / l.length, dur = part(E.duel) > part(E.ami) + 0.05, e = (dur ? E.duel : E.ami).find(e => !e.ok) ?? E.ami[0];
-  const cible = e.txt === R.cle ? (m.region === 'crocs' ? m.betes.find(b => b.champion) ?? ter.arene : m.region === 'marais' && m.joueur.porte?.g === 'perle' ? m.chef : m.region === 'marais' ? m.objets.find(o => o.g === 'perle' && !o.h) ?? null : V) : V;
+  const cible = e.txt === R.cle ? (m.region === 'crocs' ? m.betes.find(b => b.champion) ?? ter.arene : m.region === 'marais' && m.joueur.porte?.g === 'perle' ? m.chef : m.region === 'marais' ? m.objets.find(o => o.g === 'perle' && !o.h) ?? m.betes.find(b => b.donne === 'perle') ?? null : V) : V;
   return { txt: e.jauge ? `${e.txt} : ${e.n}/${e.max}` : e.max > 1 ? `${e.txt} (${e.n}/${e.max})` : e.txt, cible, g: dur ? 'griffe' : 'coeur', dur };
 }
 
@@ -888,7 +890,7 @@ function trouvailles(m, dt) {
     }
   } else if (dist(m.capsule, j) < j.r + 0.9) { p.debloque.push(m.capsule.id); evt(m, 'trouve', { ...m.capsule }); m.capsule = null; m.tCapsule = 55; }
   if (p.perdue && dist(p.perdue, j) < j.r + 0.9) {
-    const { piece } = p.perdue, remise = p.corps.pieces.length < 8 + p.terre.niveau;
+    const { piece } = p.perdue, remise = p.corps.pieces.length < capacite(p);
     if (remise) { p.corps.pieces.push(piece); majCorps(m); } else p.adn += PIECES2[piece.id].cout * MODES[p.social].prix;
     evt(m, 'recupere', { x: j.x, y: j.y, id: piece.id, remise }); p.perdue = null;
   }

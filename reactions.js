@@ -56,8 +56,8 @@ export function reactions(u, P) {
     epargner({ b }) { u.pluie(b, 'coeur', 5); dire(`${maj(nom(b))} n’oubliera pas ta clémence.`); },
     humilier({ b }) { Son.jouer('fier'); dire(`${maj(nom(b))} n’oubliera pas non plus. Et il rumine.`); },
     trahison({ b }) { Son.jouer('mort'); u.secouer(1); dire(`Tu as trahi ${nom(b)}. Les quatre peuples le sauront.`, { urgent: true, visage: visage('colere') }); conseil('r-trahison', 'Pour te racheter : trois beaux gestes, puis demande pardon au chef.'); },
-    rumeur({ b, q, c, k, ragot, avocat }) {
-      const soi = !b || q.n === b.nom, txt = ragot ? `${soi ? 'Le village jase' : `${b.nom} exagère`} : « ${phrase(q, true)} ! »` : soi ? `Tout le village le sait : ${phrase(q)}.` : `${b.nom} raconte que ${phrase(q)}.`;
+    rumeur({ b, q, c, k, vu, ragot, avocat }) {
+      const soi = vu || !b || q.n === b.nom, txt = ragot ? `${soi ? 'Le village jase' : `${b.nom} exagère`} : « ${phrase(q, true)} ! »` : soi ? `Tout le village le sait : ${phrase(q)}.` : `${b.nom} raconte que ${phrase(q)}.`;
       if (b) Son.voix(b.espece, 'rumeur'); dire(avocat ? `${txt} Mais ${avocat.nom} prend ta défense.` : txt, { visage: visage(c > 2 ? 'content' : c < -2 ? 'colere' : k > 4 ? 'peur' : 'normal'), c: round(c), k: round(k) });
       conseil('r-carnet', 'Le portrait en haut à droite, c’est ton carnet : à droite leur confiance, à gauche leur crainte.');
     },

@@ -85,7 +85,7 @@ export function attitude(P) {
   return P.c <= -40 ? 'hostile' : P.c < -12 ? 'mefiant' : P.c >= 50 ? 'ami' : P.c >= 18 ? 'cordial' : 'neutre';
 }
 export const HUMEUR_CLAN = { allie: 'Alliés fidèles', soumis: 'Soumis', terrifie: 'Terrifiés', hostile: 'Furieux', mefiant: 'Méfiants', neutre: 'Curieux', cordial: 'Bienveillants', ami: 'Conquis', disparu: 'Disparus' };
-export const SEUIL_AMI = 55, SEUIL_CRAINTE = 55, COMBIEN = 3; // au-delà, le chef te reçoit, en ami ou en rival
+export const SEUIL_AMI = 62, SEUIL_CRAINTE = 62, COMBIEN = 3; // au-delà, le chef te reçoit, en ami ou en rival
 
 /** Une affaire qui fait du bruit : la Commère la portera aux autres régions. */
 export function retentir(T, q) {

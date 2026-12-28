@@ -1,7 +1,7 @@
 // Un joueur robot pour les essais : il se promène, mange, parle et se bat à peu près comme quelqu'un.
 import * as T from './terre.js';
 import { PARADE } from './duel.js';
-import { PIECES2 } from './sim.js';
+import { PIECES2, capacite } from './sim.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const DOIGT = { haut: { x: 0, y: 1 }, bas: { x: 0, y: -1 }, avant: { x: 1, y: 0 }, arriere: { x: -1, y: 0 }, droite: { x: 1, y: 0 }, gauche: { x: -1, y: 0 } };
@@ -63,10 +63,10 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
     const A3 = m.terrain.arene && !P.cle && m.betes.find(b => b.champion && !b.boude && !(r.evite.get(b) > m.t)), P2 = m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !(r.evite.get(b) > m.t) && !b.boude && (but === 'ami' ? !b.ami : !b.plie)).sort((x, y) => dist(x, j) - dist(y, j)), c = A3 || P2[0] || (but === 'dur' && m.betes.filter(b => b.role === 'clan' && !b.enfant && !b.fuite && !b.boude && !(r.evite.get(b) > m.t))[0]);
     if (m.vise !== (A3 || c)) e.vise = A3 || c;
     if (A3) { if (dist(A3, m.terrain.arene) > 5) { vers(m.terrain.arene, 4); return e; } vers(A3, 1.2); if (a('aborder')?.b === A3) { r.evite.set(A3, m.t + 18); e.action = 'aborder'; } return e; }
+    if (m.region === 'marais' && but === 'ami' && !P.cle && P.amis.length > 1) { if (j.porte?.g === 'perle') { vers(m.chef, 2); return e; } const q = m.objets.find(o => o.g === 'perle' && !o.h); if (q) { vers(q); if (a('prendre')) e.action = 'prendre'; return e; } }
     if (c) {
       const x = a('aborder'); if (x && x.b.role === 'clan' && (x.b === c || (but === 'ami' ? !x.b.ami : !x.b.plie)) && !(r.evite.get(x.b) > m.t)) { r.evite.set(x.b, m.t + 18); e.action = 'aborder'; return e; }
       const d = dist(c, j);
-      if (m.region === 'marais' && but === 'ami' && !P.cle && P.amis.length > 1) { if (j.porte?.g === 'perle') { vers(m.chef, 2); return e; } const q = m.objets.find(o => o.g === 'perle' && !o.h); if (q) { vers(q); if (a('prendre')) e.action = 'prendre'; return e; } }
       const calme = c?.n.timide && m.betes.some(b => b.role === 'clan' && !b.ami && dist(b, j) < 11);
       if (calme && but === 'ami') { if (P.amis.length >= 2 && !P.cle && (r.attend = (r.attend ?? 9) - dt) > 0) { r.marche = false; return e; } if (r.attend < -14) r.attend = 9; if (d > 3) { vers(c); e.x *= 0.5; e.y *= 0.5; } r.marche = false; } else { vers(c, 1.2); if (but === 'dur' && d < 12 && (c.n.timide || P.k > 50)) { e.x *= 0.5; e.y *= 0.5; } } return e;
     }
@@ -77,6 +77,6 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
 /** Le robot s'achète ce qui l'aide, comme on le ferait dans l'éditeur. */
 export function ameliorer(m) {
   const p = m.partie; let n = 0;
-  for (const id of ['cornes', 'grossespattes', 'plumes', 'queue', 'longuespattes', 'carapace', 'bras', 'grandsyeux']) if (p.debloque.includes(id) && !p.corps.pieces.some(q => q.id === id) && p.corps.pieces.length < 8 + p.terre.niveau) { const prix = PIECES2[id].cout * (p.social === 'bande' ? 1.5 : 1); if (p.adn >= prix + 30) { p.adn -= prix; p.corps.pieces.push({ id, u: PIECES2[id].u, v: PIECES2[id].v }); n++; } }
+  for (const id of ['cornes', 'grossespattes', 'plumes', 'queue', 'longuespattes', 'carapace', 'bras', 'grandsyeux']) if (p.debloque.includes(id) && !p.corps.pieces.some(q => q.id === id) && p.corps.pieces.length < capacite(p)) { const prix = PIECES2[id].cout * (p.social === 'bande' ? 1.5 : 1); if (p.adn >= prix + 30) { p.adn -= prix; p.corps.pieces.push({ id, u: PIECES2[id].u, v: PIECES2[id].v }); n++; } }
   if (n) T.naitre(m); return n;
 }

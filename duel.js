@@ -55,8 +55,9 @@ function effets(m, d) {
     tap: [([8, 6, 4][s.chants ?? 0] ?? 0) + (d.soutien ? 1.5 : 0), 0],
   };
 }
-/** Le même calcul, arrondi, pour l'afficher avant même que le joueur choisisse. */
-export function apercu(m) { const d = m.duel, e = effets(m, d); return Object.fromEntries(Object.entries(e).map(([z, [c, k]]) => [z, [Math.round(tendresse(m, d, c)), Math.round(frayeur(d, k))]])); }
+const blessure = (d, premier) => (d.n.fier ? -4 : premier ? -22 : -9); // ce qu'un coup coûte en amitié
+/** Le même calcul, arrondi, pour l'afficher avant même que le joueur choisisse : { geste: [amitié, crainte] }. */
+export function apercu(m) { const d = m.duel, e = { ...effets(m, d), avant: [blessure(d, !d.combat), 6] }; return Object.fromEntries(Object.entries(e).map(([z, [c, k]]) => [z, [Math.round(tendresse(m, d, c)), Math.round(frayeur(d, k))]])); }
 function prendre(m, d, z) { const [c, k] = effets(m, d)[z]; if (c) aimer(m, d, c); if (k && !d.fin) craindre(m, d, k); }
 
 function aimer(m, d, n) {
@@ -81,7 +82,7 @@ function toucher(m, d, k, res) {
   const premier = !d.combat, n = st.force * k * (1 + 0.28 * d.soutien);
   if (premier) { d.combat = true; d.traitre = d.coeur >= 45 || d.epreuve === 'ami'; if (!d.epreuve && !d.agresseur) { d.agresseur = true; m.alarmer?.(d); } }
   b.pv -= n; b.tMal = 0.35; d.coups++;
-  aimer(m, d, d.n.fier ? -4 : premier ? -22 : -9); craindre(m, d, 3 + 3.2 * k);
+  aimer(m, d, blessure(d, premier)); craindre(m, d, 3 + 3.2 * k);
   evt(m, 'coup', { res, n, x: b.x, y: b.y, b, premier });
   if (b.pv <= 0) { b.pv = 0; d.fin = null; finir(m, d, 'aterre', 0.9); }
 }

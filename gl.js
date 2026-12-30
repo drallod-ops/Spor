@@ -178,7 +178,8 @@ function creerPinceau(toile) {
       code[0] = P.mode; code[1] = P.page; code[2] = max(0, min(255, P.brume * 255)); code[3] = P.add ? 255 : 0; w8 = codeM[0];
     },
     params(a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0) { let i = 0; for (const v of [a, b, c, d, e, f, g, h]) octets[i++] = max(-127, min(127, v * 127)); w6 = octetsM[0]; w7 = octetsM[1]; },
-    s(x, y, u, v) { const k = ns * MOTS; F[k] = x; F[k + 1] = y; F[k + 2] = u; F[k + 3] = v; M[k + 4] = w4; M[k + 5] = w5; M[k + 6] = w6; M[k + 7] = w7; M[k + 8] = w8; return ns++; },
+    eau: 1e9, fond: 1, // sous cette ligne de l'écran, ce qu'on dessine s'efface : c'est dans l'eau
+    s(x, y, u, v) { const k = ns * MOTS; F[k] = x; F[k + 1] = y; F[k + 2] = u; F[k + 3] = v; M[k + 4] = y > P.eau ? ((w4 & 0xffffff) | (w4 >>> 24) * max(0, 1 - (y - P.eau) / P.fond) << 24) >>> 0 : w4; M[k + 5] = w5; M[k + 6] = w6; M[k + 7] = w7; M[k + 8] = w8; return ns++; },
     tri(a, b, c) { IDX[ni++] = a; IDX[ni++] = b; IDX[ni++] = c; },
     place: n => ns + n < MAXS && ni + n * 6 < MAXI,
     /** Quadrilatère quelconque : haut-gauche, haut-droite, bas-droite, bas-gauche. */

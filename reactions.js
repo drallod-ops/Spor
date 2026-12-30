@@ -1,8 +1,8 @@
 // Ce que l'on voit, entend et lit quand il se passe quelque chose sur la terre ferme, et les conseils au bon moment.
 import * as T from './terre.js';
 import * as Son from './son.js';
-import { CHOSES, NATURE, un } from './regions.js';
-import { phrase } from './social.js';
+import { CHOSES, NATURE, REGIONS, un } from './regions.js';
+import { RANCUNES, phrase } from './social.js';
 import { P2, PIECES2 } from './sim.js';
 
 const { random, round, hypot } = Math;
@@ -11,7 +11,7 @@ const dist = (a, b) => hypot(a.x - b.x, a.y - b.y), maj = s => s.replace(/^./, l
 const JUS = { baies: '#e8486e', pomme: '#ff8a7a', poire: '#dff07a', prune: '#c08af0', orange: '#ffb35c', noix: '#e0a970', champignon: '#8ff0e4', viande: '#ff9a80', gibier: '#ff9a80', poisson: '#9ad4ff' };
 
 export function reactions(u, P) {
-  const { o, mot, tactile } = u, nom = b => b.nom ?? `${b.n.f ? 'la' : 'le'} ${b.n.nom}`, haut = b => (u.S.squelette(u.cle(b))?.haut ?? 1.6) * b.r, sur = (b, dz = 0.4) => ({ x: b.x, y: b.y, z: haut(b) + dz }), vu = q => dist(q, o.monde.joueur) < 17, clan = () => NATURE[o.monde.R.clan];
+  const { o, mot, tactile } = u, nom = b => b.nom ?? `${b.n.f ? 'la' : 'le'} ${b.n.nom}`, haut = b => (u.S.squelette(u.cle(b))?.haut ?? 1.6) * b.r, sur = (b, dz = 0.4) => ({ x: b.x, y: b.y, z: haut(b) + dz }), vu = q => dist(q, o.monde.joueur) < 17, clan = () => NATURE[o.monde.R.clan], peuples = (l, de = 'les') => maj(l.map(e => `${de} ${NATURE[e].pl}`).join(' et '));
   const dire = (txt, q) => o.annoncer(txt, q), conseil = (cle, txt, urgent) => o.conseil(cle, txt, urgent), visage = (h, e = o.monde.R.clan) => u.visage(e, h);
   let attente = null;
   /** Fait la fête autour du joueur. */
@@ -51,10 +51,42 @@ export function reactions(u, P) {
     soumis({ b, chef }) { if (b.role === 'clan' && !chef) conseil('r-soumis', 'Il va raconter que tu fais peur. La crainte ouvre des portes, mais elle retombe chaque nuit.'); },
     lasse({ b }) { if (b.role === 'chasseur') dire(`${maj(nom(b))} abandonne.`); },
     boude({ b }) { dire(`${maj(nom(b))} boude. Laisse-lui un peu de temps, ou offre-lui quelque chose.`); },
-    raclee({ b, adn }) { Son.voix(b.espece, 'rire'); dire(`${maj(nom(b))} t’a mis une raclée${adn ? ` : ${adn} ADN perdus` : ''}. Tout le monde le saura.`, { visage: b.role === 'clan' ? visage('content') : null }); },
+    raclee({ b, adn, dehors }) { Son.voix(b.espece, 'rire'); dire(`${maj(nom(b))} t’a mis une raclée${adn ? ` : ${adn} ADN perdus` : ''}.${dehors ? ' On t’a jeté hors du village.' : ' Tout le monde le saura.'}`, { visage: b.role === 'clan' ? visage('content') : null }); },
     relache({ b }) { u.pluie(b, 'coeur', 8); dire(`Le dernier des ${b.n.pl} te doit la vie. L’espèce est sauvée !`, { fete: true }); },
     epargner({ b }) { u.pluie(b, 'coeur', 5); dire(`${maj(nom(b))} n’oubliera pas ta clémence.`); },
     humilier({ b }) { Son.jouer('fier'); dire(`${maj(nom(b))} n’oubliera pas non plus. Et il rumine.`); },
+    // Rancune : épargner n'est pas se faire pardonner
+    rancunier({ b }) { Son.voix(b.espece, 'menace'); dire(`${maj(nom(b))} repart en boitant. Tu l’as ${b.n.f ? 'épargnée' : 'épargné'}, mais c’est toi qui avais commencé.`, { visage: visage('mefiant', b.espece) }); conseil('r-rancune', 'Épargner n’efface pas les coups. Chaque jour, une excuse et un cadeau calment un peu les choses. La liste est dans ton carnet.'); },
+    excuse({ b, reste, geste }) { Son.jouer(reste ? 'bien' : 'ami'); u.pluie(b, 'coeur', reste ? 3 : 9); dire(reste ? `${maj(nom(b))} accepte ${geste ? 'ton geste' : 'tes excuses'}, mais reste ${RANCUNES[reste]}.` : `${maj(nom(b))} te pardonne. On repart de zéro !`, { visage: visage(reste ? 'mefiant' : 'content', b.espece) }); },
+    refuse({ b }) { Son.voix(b.espece, 'menace'); dire(`${maj(nom(b))} a déjà entendu tes excuses aujourd’hui. Essaie un cadeau, ou reviens demain.`); },
+    perduAmi({ b, q }) { Son.jouer('mort'); u.pluie(b, 'brise', 5); dire(`${b.nom} a vu que ${phrase(q)}. Votre amitié est finie.`, { urgent: true, visage: visage('colere', b.espece) }); },
+
+    // Le village se défend
+    halte({ b }) { if (!vu(b)) return; Son.voix(b.espece, 'menace'); Son.jouer('alerte'); mot('Halte !', sur(b, 0.7), ROUGE, 28, null, 1.4); conseil('r-halte', 'Depuis ta dernière attaque, le village monte la garde. Éloigne-toi, ou la sentinelle sonnera l’alarme !', true); },
+    alarme({ b }) { Son.jouer('cor'); u.secouer(0.7); u.onde(b, 9, ROUGE); dire(`L’alarme sonne ! Tous les ${clan().pl} accourent.`, { urgent: true, visage: visage('colere') }); conseil('r-alarme', 'Ils se relaient contre toi, sans te laisser souffler. Quitte le village et tiens-toi loin : ils finiront par rentrer.'); },
+    finAlarme() { dire('L’alarme se tait. Ils rentrent chez eux… mais personne n’a oublié.'); },
+    gardes({ b, chef }) { Son.voix(b.espece, 'menace'); mot('Pas touche au chef !', sur(b, 0.9), ROUGE, 26, null, 1.6); conseil('r-gardes', `${b.nom} se jette devant ${chef.n.nom}. Il faut passer tous ses gardes pour l’atteindre.`, true); },
+    relais({ b }) { Son.voix(b.espece, 'attaque'); mot(`${maj(nom(b))} prend le relais !`, { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 26, null, 1.6); conseil('r-relais', 'Ils se battent l’un après l’autre, et tu gardes tes blessures. « Filer » est parfois le plus malin.'); },
+    coupDeForce() { dire(`Tu as pris le village de force. Les ${clan().pl} obéissent, mais ils te détestent.`, { urgent: true, visage: visage('colere') }); },
+    abandon({ b, combat }) { if (combat && b.role !== 'chasseur') conseil('r-filer', 'Filer sauve ta peau, mais on te craint un peu moins.'); },
+
+    // Les peuples entre eux
+    emissaire({ b, q, bien }) { Son.jouer('alerte'); dire(`${b.nom}, ${un(b.espece)} de passage, a tout vu. Les siens vont apprendre que ${phrase(q)}.`, { visage: visage(bien ? 'content' : 'colere', b.espece) }); if (!bien) conseil('r-emissaire', 'Rattrape un visiteur avant qu’il quitte la région : s’il ne parle pas, son peuple n’en saura rien.'); },
+    parti({ b, contre }) { Son.jouer('ami'); u.pluie(b, 'coeur', 7); u.pluie(contre, 'brise', 4); dire(`Tu prends le parti de ${b.nom}. ${contre.nom} s’en souviendra.`, { visage: visage('content', b.espece) }); },
+    ligue({ l }) { Son.jouer('cor'); u.secouer(0.8); dire(`${peuples(l)} se liguent contre toi !`, { urgent: true, visage: visage('colere', l[0]) }); conseil('r-ligue', 'Chaque jour, ils enverront trois costauds à ta recherche. Regagne la confiance d’un des peuples pour casser la ligue.'); },
+    finLigue() { Son.jouer('ami'); dire('La ligue se défait : on ne te cherche plus !', { fete: true }); },
+    traque({ l }) { Son.jouer('cor'); dire(`${peuples(l, 'des')} sont à tes trousses ! Cache-toi, ou prépare-toi.`, { urgent: true, visage: visage('colere', l[0]) }); },
+    passage({ vers }) { Son.jouer('fouette'); T.traverser(o.partie, vers); u.entrer(null, null, true); },
+
+    // À chaque région son danger
+    gronde() { Son.jouer('gronde'); u.secouer(1); mot('Cavalcade !', { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 32, null, 2); conseil('r-gronde', 'La terre gronde : un troupeau affolé arrive ! Sors vite de la bande rouge. Les rôdeurs, eux, se feront piétiner…', true); },
+    heurte({ x, y, par }) { Son.jouer('mal'); navigator.vibrate?.(40); u.secouer(1.4); u.eclats({ x, y, z: 0.9 }, '#ff6f7d', 14, 4.5); mot(par ? 'Piétiné !' : 'Bing !', sur(o.monde.joueur), ROUGE, 28); },
+    pietine({ x, y, b }) { if (!vu(b)) return; Son.jouer('coup'); u.eclats({ x, y, z: 0.7 }, '#fff3c0', 10, 4); mot('Aplati !', { x, y, z: 1.6 }, OR, 22); },
+    eboulis() { Son.jouer('gronde'); u.secouer(0.8); conseil('r-eboulis', 'Des pierres tombent ! Écarte-toi des ombres. Un cri près des falaises les fait tomber aussi : sers-t’en contre un rôdeur.', true); },
+    rocher({ x, y }) { if (!vu({ x, y })) return; Son.jouer('rocher'); u.secouer(0.6); u.eclats({ x, y, z: 0.2 }, '#d9825c', 9, 4, 'etincelle', 0.5); for (let i = 0; i < 6; i++) u.S.particule({ type: 'poudre', x: x + (random() - 0.5) * 1.6, y: y + 0.1, z: 0.1, vx: (random() - 0.5) * 4, vz: 0.6, vie: 0.7, r: 1, coul: '#e8b08a', alpha: 0.7, frein: 2 }); },
+    clarte({ c }) { conseil(c ? 'r-clarte' : 'r-penombre', c ? 'Dans ce rond de lumière, les Ombrechats n’osent pas t’approcher.' : 'Dans le noir, les Ombrechats te voient de loin. Passe de lumière en lumière, ou porte un champignon : il éclaire.'); },
+    plouf({ x, y }) { Son.jouer('plouf'); u.onde({ x, y }, 2.6, '#ffffff'); u.eclats({ x, y, z: 0.3 }, '#e8fbff', 9, 3.4); conseil('r-plouf', 'À la nage, tu avances lentement, et les Bûchodiles sont chez eux. Les nénuphars te portent : tu y restes au sec.'); },
+
     trahison({ b }) { Son.jouer('mort'); u.secouer(1); dire(`Tu as trahi ${nom(b)}. Les quatre peuples le sauront.`, { urgent: true, visage: visage('colere') }); conseil('r-trahison', 'Pour te racheter : trois beaux gestes, puis demande pardon au chef.'); },
     rumeur({ b, q, c, k, vu, ragot, avocat }) {
       const soi = vu || !b || q.n === b.nom, txt = ragot ? `${soi ? 'Le village jase' : `${b.nom} exagère`} : « ${phrase(q, true)} ! »` : soi ? `Tout le village le sait : ${phrase(q)}.` : `${b.nom} raconte que ${phrase(q)}.`;
@@ -68,12 +100,12 @@ export function reactions(u, P) {
       if (txt) dire(txt, { visage: visage({ terrifie: 'peur', hostile: 'colere', mefiant: 'mefiant', neutre: 'normal' }[at] ?? 'content') });
     },
     chefPret({ type }) { Son.jouer('trouve'); const n = o.monde.chef.n.nom; dire(type === 'ami' ? `${n} veut te rencontrer !` : `${n} a entendu parler de toi. Va ${o.monde.chef.n.f ? 'la' : 'le'} défier !`, { fete: true }); },
-    situation({ type, b, fauve, g }) {
+    situation({ type, b, autre, fauve, g }) {
       Son.voix(b.espece, type === 'demande' ? 'question' : 'peur'); if (type !== 'demande') Son.jouer('alerte');
-      dire({ perdu: `${b.nom} s’est perdu loin du village ! Va le chercher avant qu’on le croque.`, attaque: fauve && `${b.nom} se fait attaquer par ${un(fauve.espece)} ! À toi de voir si tu t’en mêles.`, voleur: `${maj(un(b.espece))} file avec le trésor du village !`, demande: `${b.nom} voudrait bien ${CHOSES[g]?.nom}.` }[type], { visage: visage(type === 'demande' ? 'normal' : type === 'voleur' ? 'colere' : 'peur') });
+      dire({ perdu: `${b.nom} s’est perdu loin du village ! Va le chercher avant qu’on le croque.`, attaque: fauve && `${b.nom} se fait attaquer par ${un(fauve.espece)} ! À toi de voir si tu t’en mêles.`, voleur: `${maj(un(b.espece))} file avec le trésor du village !`, demande: `${b.nom} voudrait bien ${CHOSES[g]?.nom}.`, dispute: autre && `${b.nom} et ${autre.nom}, ${un(autre.espece)} en visite, se disputent au village. Va choisir ton camp !` }[type], { visage: visage(type === 'demande' ? 'normal' : type === 'voleur' ? 'colere' : 'peur') });
     },
     sauve({ b }) { Son.jouer('ami'); fete(); dire(`${b.nom} te doit la vie !`, { fete: true }); },
-    finSituation({ type, ok }) { if (!ok && type !== 'attaque') dire({ perdu: 'Trop tard : on a retrouvé le petit sans toi.', voleur: 'Le voleur a filé avec le trésor.', demande: 'Trop tard : l’envie est passée.' }[type]); },
+    finSituation({ type, ok }) { if (!ok && type !== 'attaque') dire({ perdu: 'Trop tard : on a retrouvé le petit sans toi.', voleur: 'Le voleur a filé avec le trésor.', demande: 'Trop tard : l’envie est passée.', dispute: 'Ils se sont quittés fâchés, sans ton avis.' }[type]); },
     offre({ g, b, res }) {
       const [txt, coul, son] = { rendu: ['Mon trésor !', ROSE, 'ami'], service: ['Merci !', ROSE, 'ami'], festin: ['Il se régale…', '#c9f7a0', 'soin'], bof: ['Bof…', GRIS, 'ote'], aime: ['Miam, merci !', ROSE, 'soin'], deteste: ['Beurk !', ROUGE, 'rate'] }[res]; Son.jouer(son); mot(b.n.f && res === 'festin' ? 'Elle se régale…' : txt, sur(b, 0.8), coul, 24); if (coul === ROSE) u.pluie(b, 'coeur', 7);
       if (res === 'deteste') conseil('r-deteste', `${maj(nom(b))} déteste ça ! Les goûts du clan sont dans ton carnet.`); if (res === 'festin') conseil('r-festin', 'Le ventre plein, un rôdeur ne chasse plus. Bien vu !');
@@ -86,7 +118,7 @@ export function reactions(u, P) {
     matin({ nouvelles }) { u.entrer(nouvelles); },
     pardonne({ b }) { Son.jouer('ami'); u.pluie(b, 'coeur', 8); dire(`${b.n.nom} accepte tes excuses. Tout peut recommencer.`, { fete: true }); },
     invite({ b }) { Son.jouer('soin'); dire(`${b.nom} t’accompagne pour la journée !`); },
-    commere() { Son.voix('commere', 'rumeur'); P.carte(); },
+    commere() { Son.voix('commere', 'rumeur'); P.commere(); },
     dodo() { Son.jouer('dodo'); },
     nid({ x, y }) { Son.jouer('pose'); u.onde({ x, y }, 3, OR); dire('Ta nouvelle tanière ! Tu dors et tu renais ici, désormais.'); },
     trouve({ id, x, y }) { Son.jouer('trouve'); u.eclats({ x, y, z: 1 }, OR, 18, 5); o.humeur('content', 1.5); dire(`Nouvelle pièce : ${PIECES2[id].nom.toLowerCase()} !`, { fete: true, visage: u.vignette(P2(id)) }); o.sauver(); },
@@ -127,6 +159,9 @@ export function reactions(u, P) {
     if (dist(j, m.terrain.village) < 15) conseil(`r-village-${m.region}`, `Le village des ${clan().pl}. ${m.R.coutume}`);
     if (a('aborder')) conseil('r-aborder', 'Aborde quelqu’un pour lui parler avec ton corps : saluer, charmer, impressionner ou frapper.');
     if (a('commere')) conseil('r-commere', 'La Commère sait tout et répète tout. Un petit cadeau, et elle t’arrange une belle réputation.');
+    if (s > 55) conseil('r-carte', `${tactile ? 'Touche' : 'Clique sur'} la carte, en haut à droite, pour te repérer.`);
+    const porte = m.terrain.passages.find(q => dist(q, j) < 12); if (porte) conseil('r-passage', `Au bout de ce chemin : ${REGIONS[porte.vers].article}. Continue à pied pour y aller !`);
+    const hote = m.betes.find(b => b.visite && !b.fini && dist(b, j) < 9); if (hote) conseil('r-visite', `${hote.nom} est ${un(hote.espece)} en visite chez ses voisins. Ce que tu fais ici, ${hote.n.f ? 'elle' : 'il'} le racontera chez ${hote.n.f ? 'elle' : 'lui'}.`);
     if (a('inviter')) conseil('r-inviter', 'Un ami peut t’accompagner pour la journée, et se battre à tes côtés.');
     const chant = T.peutChanter(m); if (chant && s > 20) conseil('r-evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.'); o.montrerChant(chant);
     if (j.pv <= 2 && j.pv < j.pvMax) conseil('r-blesse', 'Plus beaucoup de cœurs. Mange un peu, ou va dormir à ta tanière.');

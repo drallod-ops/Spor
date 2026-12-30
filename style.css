@@ -72,6 +72,10 @@ input:not([type=file]) { font: inherit; font-size: 18px; color: inherit; width: 
 #b-clan.bouge canvas { animation: sursaut .7s; }
 @keyframes sursaut { 20% { transform: scale(1.22) rotate(-6deg); } 45% { transform: scale(.95) rotate(4deg); } 70% { transform: scale(1.06); } }
 body[data-phase="2"] #hud .rond { right: calc(var(--d) + 74px); width: 40px; height: 40px; min-height: 0; }
+body[data-phase="2"] #hud #b-carte { right: calc(var(--d) + 124px); }
+body:not([data-phase="2"]) #b-carte { display: none; }
+#b-carte svg { display: block; margin: auto; }
+#hud .rond::after { content: ""; position: absolute; inset: -5px; } /* on vise du pouce */
 #b-chant { position: absolute; left: 50%; bottom: calc(var(--b) + 6px); translate: -50% 0; background: #ffb3d1; box-shadow: 0 0 0 2.5px var(--encre), 0 5px 0 2.5px #b8547f; animation: appel 1s ease-in-out infinite alternate; }
 @keyframes appel { to { scale: 1.07; } }
 #actions { position: absolute; right: var(--d); bottom: var(--b); width: 104px; height: 104px; pointer-events: none; }
@@ -99,15 +103,18 @@ body[data-phase="2"] #b-bond::after { content: "▼ Tapi"; bottom: 17px; }
 #duel-etat i { width: 10px; height: 10px; border-radius: 50%; background: #d9cfb8; }
 #duel-etat i.p { background: #6fc9b8; box-shadow: 0 0 0 1.5px var(--encre); }
 #duel-etat u { width: 46px; height: 11px; border-radius: 6px; box-shadow: 0 0 0 2px var(--encre); background: linear-gradient(90deg, #ff5f74 calc(var(--k) * 100%), #d9cfb8 0); }
-.mesure { --k: 0; --s: 2; display: flex; align-items: center; gap: 5px; }
+.mesure { --k: 0; --p: 0; --s: 2; display: flex; align-items: center; gap: 5px; }
 .mesure canvas { width: 24px; height: 24px; flex: none; margin: -3px 0; }
-.mesure i { position: relative; flex: 1; height: 13px; border-radius: 7px; background: #ddd2ba; box-shadow: 0 0 0 2px var(--encre); overflow: hidden; }
+.mesure i { position: relative; flex: 1; height: 13px; border-radius: 7px; background: linear-gradient(90deg, #f7b9c6 calc(var(--p) * 100%), #ddd2ba 0); box-shadow: 0 0 0 2px var(--encre); overflow: hidden; }
+.mesure.k i { background: linear-gradient(90deg, #ffe39a calc(var(--p) * 100%), #ddd2ba 0); }
 .mesure i::before { content: ""; position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--k)); background: var(--rose); transition: transform .3s cubic-bezier(.3, 1.3, .6, 1); }
 .mesure.k i::before { background: #ffbf2e; }
 .mesure.neg i::before { background: #8f86d5; }
 .mesure i::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--s) * 100%); width: 2.5px; background: var(--encre); }
 .mesure b { width: 30px; text-align: right; font-size: 15px; font-weight: 900; }
-body[data-duel] #hud :is(#b-pause, #b-chant, #b-clan, #croissance, #actions) { display: none; }
+#duel .mesure b { width: 46px; font-size: 12.500px; text-align: left; }
+#duel-note { font-size: 12.500px; font-weight: 700; line-height: 1.15; }
+body[data-duel] #hud :is(#b-pause, #b-carte, #b-chant, #b-clan, #croissance, #actions) { display: none; }
 body[data-duel] #contexte { right: var(--d); }
 
 /* Choix difficiles */
@@ -173,14 +180,28 @@ body[data-phase="2"] #b-chant { left: auto; right: var(--d); bottom: calc(var(--
 #panneau-corps.matin { width: min(500px, 100%); max-width: none; }
 .matin li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 14px; background: #f3e8cd; text-align: left; font-size: 15px; line-height: 1.2; }
 #panneau-corps.commere { width: min(640px, 100%); max-width: none; gap: 10px; padding: 12px 18px 14px; }
-.regions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.region { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 6px 12px 6px 8px; text-align: left; border-radius: 22px; color: #fff; box-shadow: inset 0 0 0 2.5px var(--encre); line-height: 1.15; text-shadow: 0 1px 3px rgba(20, 20, 60, .7); }
-.region b { display: block; font-size: 18px; font-weight: 900; } .region small { font-size: 13px; }
-.region.prairie { background: linear-gradient(#7fd0ea, #7cc355 62%); } .region.bois { background: linear-gradient(#4b4fb0, #1f7f86); } .region.crocs { background: linear-gradient(#ffb36b, #cf5b3a); } .region.marais { background: linear-gradient(#e7a9c4, #6d9a7c); }
-.region:disabled { cursor: default; filter: saturate(.45) brightness(.82); }
-.inconnu { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 900; background: rgba(20, 20, 60, .4); flex: none; }
 .note { font-size: 13.500px; opacity: .8; }
 #panneau-corps.denouement { width: min(600px, 100%); max-width: none; }
+
+/* ───── Carte ───── */
+#panneau-corps.plan { display: grid; grid-template-columns: minmax(0, 1fr) 218px; gap: 6px 14px; width: min(760px, 100%); max-width: none; padding: 10px 14px 12px; text-align: left; align-items: center; }
+.region-plan { display: grid; gap: 6px; }
+.region-plan h2 { font-size: 22px; line-height: 1; }
+.region-plan canvas { display: block; width: 100%; max-height: calc(100vh - 92px); object-fit: contain; border-radius: 16px; box-shadow: 0 0 0 2.5px var(--encre); }
+.plan .col { display: grid; gap: 8px; }
+.pays { position: relative; width: 218px; height: 262px; }
+.pays canvas { display: block; }
+.pays > canvas { position: absolute; inset: 0; width: 218px; height: 230px; margin: auto; }
+.lieu { position: absolute; width: 92px; margin: -40px 0 0 -46px; display: grid; justify-items: center; line-height: 1.05; text-align: center; }
+.lieu .clan, .lieu .clan canvas { width: 54px; height: 54px; }
+.lieu .clan { opacity: 1; }
+.lieu .clan:disabled { box-shadow: 0 0 0 2.5px var(--encre); }
+.lieu b, .lieu small { background: var(--creme); padding: 0 4px; border-radius: 6px; }
+.lieu b { font-size: 11.500px; font-weight: 900; margin-top: 2px; } .lieu small { font-size: 11px; }
+.lieu .clan b { font-size: 24px; margin: 0; background: none; }
+.legende { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12.500px; }
+.rancunes b { color: #c0392f; }
+.rancunes p { font-size: 12.500px; opacity: .85; }
 
 /* ───── Éditeur ───── */
 #editeur { position: absolute; inset: 0; grid-template-columns: minmax(210px, 250px) 1fr minmax(160px, 190px); padding: var(--h) var(--d) var(--b) var(--g); gap: 10px; pointer-events: none; }

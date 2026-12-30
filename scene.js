@@ -1,16 +1,16 @@
 // La scène de la terre ferme : pose décor, herbes, bêtes et particules du fond vers l'avant.
 import { pinceau, projeter, rgb, BLANC } from './gl.js';
-import { AMBIANCES, peindreCarte, peindreDecor, peindreGrain, peindreLointains, peindreObjets } from './decor.js';
+import { AMBIANCES, peindreCarte, peindreDecor, peindreGrain, peindreLointains, peindreObjets, peindrePlan } from './decor.js';
 import { acteur, animer, dessiner, peindre, reposer, LAMPES } from './betes.js';
 import { des } from './dessin.js';
 
 const { sin, cos, max, min, abs, PI, floor, exp, hypot, random } = Math, TAU = PI * 2;
 const borne = (v, a, b) => max(a, min(b, v));
-const DECOR = 0, LOIN = 1, OBJETS = 2, BETES = 3; // pages de textures
-const LUEURS = { champi1: ['#5ff0dc', 3.4, 1.7], champi2: ['#e08cff', 2.6, 1.0], champi3: ['#ffd98a', 1.7, 0.5], arbre1: ['#7df0d8', 1.5, 2.3], maison1: ['#ffd98a', 3.2, 1.3], maison2: ['#ffe9a0', 2.4, 0.9], totem: ['#ffe9a0', 3.4, 2.2], racine: ['#ff9a4a', 3.6, 0.7] };
+const DECOR = 0, LOIN = 1, OBJETS = 2, BETES = 3, SEULES = 8; // pages de textures ; au-delà de huit bêtes, les suivantes se partagent la dernière
+const LUEURS = { champi1: ['#5ff0dc', 3.4, 1.7], champi2: ['#e08cff', 2.6, 1.0], champi3: ['#ffd98a', 1.7, 0.5], arbre1: ['#7df0d8', 1.5, 2.3], maison1: ['#ffd98a', 3.2, 1.3], maison2: ['#ffe9a0', 2.4, 0.9], totem: ['#ffe9a0', 3.4, 2.2], feu: ['#ff9a4a', 3.6, 0.7] };
 
 export function creerScene(toile) {
-  let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], corpsDe = {}, ambiants = [], planche = null, LE = 1, HE = 1, t = 0, repeindre = null;
+  let P = null, region = null, terrain = null, amb = null, D = null, bandes = null, G = null, pages = {}, rangs = [], arbres = [], corpsDe = {}, ambiants = [], planche = null, LE = 1, HE = 1, t = 0, repeindre = null, plan = null;
   P = pinceau(toile);
   if (!P) return null;
   P.reprises.push(() => repeindre?.());
@@ -22,14 +22,21 @@ export function creerScene(toile) {
   function preparer(id, ter, betes) {
     corpsDe = betes; region = id; terrain = ter; amb = { ...AMBIANCES[id], monde: [ter.L, ter.H] };
     repeindre = () => { fixe(); preparer(id, ter, betes); };
-    const d = peindreDecor(id); P.envoyer(DECOR, d.toile); D = d.g; d.toile.width = 0;
+    const d = peindreDecor(id); P.envoyer(DECOR, d.toile); D = d.g; plan = peindrePlan(ter, id, d); d.toile.width = 0;
     const l = peindreLointains(id); P.envoyer(LOIN, l.toile); bandes = l.bandes; l.toile.width = 0;
     P.envoyer(13, peindreCarte(ter), { brut: true });
-    pages = {}; Object.entries(betes).forEach(([cle, corps], i) => habiller(cle, corps, i));
+    pages = {}; const q = Object.entries(betes); q.slice(0, SEULES).forEach(([cle, corps], i) => habiller(cle, corps, i)); partager(q.slice(SEULES));
     semer(); ambiants = [];
   }
   /** (Re)peint une bête, par exemple après un passage dans l'éditeur. */
   function habiller(cle, corps, i = pages[cle].i) { corpsDe[cle] = corps; const fin = corps.fin ? 205 : 150, m = peindre(corps, fin, 1024); P.envoyer(BETES + i, m.toile); m.toile.width = 0; m.toile = null; pages[cle] = { i, m }; }
+
+  /** Une seule page pour les deux dernières bêtes, chacune sur sa moitié. */
+  function partager(l) {
+    const t = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), c = t.getContext('2d');
+    l.forEach(([cle, corps], n) => { const m = peindre(corps, 150, 1024, 512); c.drawImage(m.toile, 0, n * 512); m.toile.width = 0; m.toile = null; for (const g of Object.values(m.g)) { g.v0 = (g.v0 + n) / 2; g.v1 = (g.v1 + n) / 2; } pages[cle] = { i: SEULES, m }; });
+    P.envoyer(BETES + SEULES, t); t.width = 0;
+  }
 
   // Touffes d'herbe et petites fleurs, rangées par ligne de profondeur
   function semer() {
@@ -51,9 +58,14 @@ export function creerScene(toile) {
   const vue = (x, y, z = 0) => projeter(cam, LE, x, y, z);
   const brume = d => { const k = borne((d - 30) / 65, 0, 1); return 1 - exp(-max(0, d - amb.loin[0]) * amb.loin[1]) * (1 - k * k * (3 - 2 * k)); };
   /** Image posée au sol ; vent = balancement du haut. */
-  function image(page, g, x, y, k, { z = 0, vent = 0, miroir = 1, a = 0, sx = 1, sy = 1 } = {}) {
+  function image(page, g, x, y, k, { z = 0, vent = 0, miroir = 1, a = 0, sx = 1, sy = 1, coupe = 0 } = {}) {
     const [X, Y, s] = vue(x, y, z), w = k * s, l = g.x0 * w * miroir * sx, r = (g.x0 + g.l) * w * miroir * sx, h = g.y0 * w * sy, b = (g.y0 + g.h) * w * sy, dx = vent * w;
     P.mode = 0; P.page = page; P.fixer();
+    if (coupe > 0.02) { // le pied reste, pour voir l'obstacle ; tout le haut s'efface
+      const A = P.alpha, ys = [g.y0, max(g.y0, -2 / k), max(g.y0, -0.7 / k), g.y0 + g.h]; let p, q;
+      ys.forEach((y, i) => { const f = (y - g.y0) / g.h, v = g.v0 + (g.v1 - g.v0) * f, d = dx * (1 - f); P.alpha = i < 2 ? A * (1 - 0.92 * coupe) : A; P.fixer(); const b = P.s(X + l + d, Y + y * w, g.u0, v), c = P.s(X + r + d, Y + y * w, g.u1, v); if (i) { P.tri(p, q, c); P.tri(p, c, b); } p = b; q = c; });
+      P.alpha = A; return;
+    }
     if (a) { const c = cos(a), n = sin(a), f = (u, v) => [X + c * u - n * v, Y + n * u + c * v]; P.quad(...f(l, h), ...f(r, h), ...f(r, b), ...f(l, b), g.u0, g.v0, g.u1, g.v1); } else P.quad(X + l + dx, Y + h, X + r + dx, Y + h, X + r, Y + b, X + l, Y + b, g.u0, g.v0, g.u1, g.v1);
   }
   const lueur = (x, y, z, r, coul, alpha, dur = 0) => { const [X, Y, s] = vue(x, y, z); P.mode = 2; P.add = 1; P.teinte = rgb(coul); P.alpha = alpha; P.params(dur); P.fixer(); P.rect(X - r * s, Y - r * s, r * s * 2, r * s * 2); };
@@ -75,7 +87,7 @@ export function creerScene(toile) {
 
     P.passe('ombres');
     for (const e of A) if (!e.plat) ombreDe(D[e.t], e, e.k);
-    for (const b of B) { const q = pages[b.p], [x, y, s, d] = vue(b.x, b.y); if (d > 30) continue; const S = s * b.r, p = cam.h / d; P.raz(); P.mode = 2; P.alpha = 0.8 * (b.alpha ?? 1); P.params(0); P.fixer(); const l = q.m.long * 1.15 * S * (1 - 0.3 * min(1, b.a.saut)); P.rect(x - l, y - l * p * 0.95, l * 2, l * p * 1.9); if (d < 22) dessiner(P, BETES + q.i, q.m, b.a, { x, y, s: S, r: b.r, pente: p, ombre: { x: amb.ombre[0], y: amb.ombre[1] }, alpha: 0.8 * (b.alpha ?? 1) }); }
+    for (const b of B) { const q = pages[b.p], [x, y, s, d] = vue(b.x, b.y); if (d > 30 || b.eau > 0.4) continue; const S = s * b.r, p = cam.h / d; P.raz(); P.mode = 2; P.alpha = 0.8 * (b.alpha ?? 1); P.params(0); P.fixer(); const l = q.m.long * 1.15 * S * (1 - 0.3 * min(1, b.a.saut)); P.rect(x - l, y - l * p * 0.95, l * 2, l * p * 1.9); if (d < 22) dessiner(P, BETES + q.i, q.m, b.a, { x, y, s: S, r: b.r, pente: p, ombre: { x: amb.ombre[0], y: amb.ombre[1] }, alpha: 0.8 * (b.alpha ?? 1) }); }
     for (const o of X) { const [x, y, s, d] = vue(o.x, o.y), l = 0.42 * s * (o.k ?? 1) * (o.l ?? 1), p = cam.h / d; P.raz(); P.mode = 2; P.alpha = 0.75; P.params(0); P.fixer(); P.rect(x - l, y - l * p, l * 2, l * p * 2); }
 
     if (amb.nuit) {
@@ -90,6 +102,7 @@ export function creerScene(toile) {
       P.raz(); P.mode = 6; P.brume = 1; const y0 = cam.hz - h * 0.2, y1 = cam.hz + h * 0.09; P.alpha = 0; P.fixer(); const a = P.s(0, y0, 0, 0), b = P.s(LE, y0, 0, 0); P.alpha = 1; P.fixer(); const c = P.s(LE, y1, 0, 0), e = P.s(0, y1, 0, 0); P.tri(a, b, c); P.tri(a, c, e); }
 
     P.passe('monde');
+    for (const q of V.sol ?? []) marque(q);
     // File triée : arbres, bêtes, objets ; les touffes s'intercalent rang par rang
     O.length = 0; for (const e of A) O.push([e.y - (e.plat ? 40 : 0), 0, e]); for (const b of B) O.push([b.y, 1, b]); for (const o of X) O.push([o.y + (o.devant ?? 0), 2, o]); for (const q of particules) O.push([q.y + 0.05, 3, q]);
     O.sort((a, b) => a[0] - b[0]);
@@ -106,14 +119,15 @@ export function creerScene(toile) {
     function poser([, type, e]) {
       const d = pro(e.y); P.raz(); P.brume = brume(d);
       if (type === 0) {
-        const g = D[e.t], grand = g.h * e.k > 2.6; if (grand && heros && e.y > heros.y + 0.3 && d < pro(heros.y)) { const [x, y, s] = vue(e.x, e.y), [hx, hy] = vue(heros.x, heros.y, 0.8); if (abs(x - hx) < g.l * e.k * s * 0.42 && hy > y - g.h * e.k * s) P.alpha = 0.2; } if (d < 6) P.alpha *= borne((d - 1.6) / 3, 0, 1);
-        if (e.teinte) P.teinte = rgb(e.teinte); const v = /^(arbre|geant|buisson|roseaux|totem)/.test(e.t) && region !== 'crocs' ? vent(e.x, e.y, e.p) * 0.55 * g.h * 0.25 + (e.choc ?? 0) * sin(t * 34) * 0.12 : 0; image(DECOR, g, e.x, e.y, e.k * (1 + (e.choc ?? 0) * 0.04), { vent: v, miroir: e.m ?? 1 });
-        const l = e.a?.n > 0 && d < dMax && (e.a.geant === undefined ? V.baies : V.fruits), F = g.boules; // dans le feuillage, ils bougent et s'effacent avec lui
+        const g = D[e.t], devant = g.h * e.k > 2.2 && heros && e.y > heros.y + 0.3 && abs(e.x - heros.x) < 7 + g.l * e.k * 0.5; e.coupe = devant ? min(1, (e.coupe ?? 1) + dt * 4) : max(0, (e.coupe ?? 0) - dt * 4); if (d < 6) P.alpha *= borne((d - 1.6) / 3, 0, 1);
+        if (e.teinte) P.teinte = rgb(e.teinte); const v = /^(arbre|geant|buisson|roseaux|totem)/.test(e.t) && region !== 'crocs' ? vent(e.x, e.y, e.p) * 0.55 * g.h * 0.25 + (e.choc ?? 0) * sin(t * 34) * 0.12 : 0; image(DECOR, g, e.x, e.y, e.k * (1 + (e.choc ?? 0) * 0.04), { vent: v, miroir: e.m ?? 1, coupe: e.coupe });
+        const l = e.a?.n > 0 && d < dMax && (e.a.geant === undefined ? V.baies : V.fruits), F = g.boules; P.alpha *= 1 - 0.92 * e.coupe; // dans le feuillage, ils bougent et s'effacent avec lui
         if (l && F) for (let i = 0; i < e.a.n; i++) { const [bx, by, br] = F[(floor(e.p) + i) % F.length], a = des(e.p, i, 3) * PI, q = br * (0.25 + 0.5 * des(e.p, i, 7)), y = by + sin(a) * q; image(OBJETS, G[l[i % l.length]], e.x + ((bx + cos(a) * q) * (e.m ?? 1) + v * y / g.y0) * e.k, e.y, e.a.geant ? 0.62 : e.a.geant === false ? 0.46 : 0.34, { z: max(0.06, -y * e.k - 0.15), a: sin(t * 1.5 + i) * 0.12 }); }
-        const q = LUEURS[e.t]; if (q && (amb.nuit || e.t === 'racine')) lueur(e.x, e.y, q[2] * e.k, q[1] * e.k * 0.8, q[0], 0.26 + 0.06 * sin(t * (e.t === 'racine' ? 9 : 1.6) + e.p));
+        const q = LUEURS[e.t]; if (q && (amb.nuit || e.t === 'feu')) lueur(e.x, e.y, q[2] * e.k, q[1] * e.k * 0.8, q[0], 0.26 + 0.06 * sin(t * (e.t === 'feu' ? 9 : 1.6) + e.p));
       } else if (type === 1) {
-        const q = pages[e.p], [x, y, s] = vue(e.x, e.y); if (e.aura) { lueur(e.x, e.y, 0.75 * e.r, 1.9 * e.r, e.aura, 0.42); P.raz(); P.brume = brume(d); }
+        const q = pages[e.p], [x, y0, s] = vue(e.x, e.y), n = e.eau ?? 0, y = y0 + n * q.m.sol * 0.62 * s * e.r; if (n) { P.eau = y0 - 0.02 * s; P.fond = max(1, 0.34 * s * e.r); } if (e.aura) { lueur(e.x, e.y, 0.75 * e.r, 1.9 * e.r, e.aura, 0.42); P.raz(); P.brume = brume(d); }
         dessiner(P, BETES + q.i, q.m, e.a, { x, y, s: s * e.r, r: e.r, pente: cam.h / d, teinte: e.teinte, alpha: e.alpha, brume: brume(d), eclair: e.eclair ? rgb(e.eclair) : BLANC, force: e.force ?? 0, reperes: e.reperes });
+        if (n) { P.eau = 1e9; remous(e, q.m.long, n, d); }
         if (amb.nuit) for (const [X, Y, S, c] of LAMPES.splice(0)) { P.mode = 2; P.add = 1; P.teinte = rgb(c); P.alpha = 0.34 * (e.lampe ?? 1); P.params(0); P.fixer(); P.rect(X - S * 0.9, Y - S * 0.9, S * 1.8, S * 1.8); } else LAMPES.length = 0;
       } else if (type === 2) { if (e.lueur) { lueur(e.x, e.y, (e.z ?? 0) + 0.35, 0.95 * (e.k ?? 1), e.lueur, 0.5 + 0.15 * sin(t * 4 + e.x)); P.raz(); P.brume = brume(d); } P.alpha = e.alpha ?? 1; if (e.teinte) P.teinte = rgb(e.teinte); image(e.decor ? DECOR : OBJETS, (e.decor ? D : G)[e.g], e.x, e.y, e.k ?? 1, { z: e.z ?? 0, a: e.a ?? 0, sx: e.sx ?? 1, miroir: e.m ?? 1 }); }
       else grain(e, d);
@@ -122,6 +136,21 @@ export function creerScene(toile) {
     P.raz(); premierPlan(V.fermer ?? 0);
     P.passe('dessus'); P.raz(); for (const i of V.icones ?? []) icone(i);
     P.fin(cam, amb, t);
+  }
+
+  /** L'eau se ride autour de ce qui nage. */
+  function remous(e, long, n, d) {
+    const [X, Y, s] = vue(e.x, e.y), p = cam.h / d; P.raz(); P.mode = 4; P.teinte = rgb('#ffffff'); P.brume = brume(d);
+    for (const [k, a] of [[1, 0.75], [1.3 + 0.12 * sin(t * 2.2 + e.x), 0.32]]) { const r = long * e.r * s * 1.02 * k; P.alpha = a * n; P.params(0.9, 0.035 / k, 1); P.fixer(); P.rect(X - r, Y - r * p * 0.95, r * 2, r * p * 1.9); } P.raz();
+  }
+  /** Marques au sol : zone de lumière, ombre d'un rocher qui tombe, passage d'un troupeau. */
+  function marque(q) {
+    const d = pro2(q.y); if (d < 2) return; P.raz(); P.brume = brume(d); P.teinte = rgb(q.coul); P.alpha = q.alpha;
+    if (q.type === 'bande') { // des chevrons qui filent dans le sens de la course
+      const f = (x, y) => vue(x, y).slice(0, 2), y0 = q.y - q.large, y1 = q.y + q.large, g = LE / cam.s * 0.75, x0 = cam.x - g, x1 = cam.x + g; P.mode = 6; P.fixer(); P.quad(...f(x0, y0), ...f(x1, y0), ...f(x1, y1), ...f(x0, y1), 0, 0, 1, 1);
+      P.alpha = min(1, q.alpha * 2.4); P.fixer(); const pas = 3.4, l = q.sens * 1.3; for (let x = floor(x0 / pas) * pas + ((t * 5 * q.sens) % pas); x < x1; x += pas) for (const [a, b] of [[q.y - q.large * 0.7, q.y], [q.y + q.large * 0.7, q.y]]) P.quad(...f(x, a), ...f(x + 0.9 * q.sens, a), ...f(x + 0.9 * q.sens + l, b), ...f(x + l, b), 0, 0, 1, 1);
+    } else { const [X, Y, s] = vue(q.x, q.y), r = q.r * s, p = cam.h / d, halo = q.type === 'halo'; P.mode = halo ? 4 : 2; P.add = +halo; if (halo) P.params(0.93, 0.022, 1); else P.params(0.4); P.fixer(); P.rect(X - r, Y - r * p, r * 2, r * p * 2); }
+    P.raz();
   }
 
   function icone(i) { // bulle ou pictogramme au-dessus d'une bête, jamais assombri par l'ambiance
@@ -154,14 +183,14 @@ export function creerScene(toile) {
   }
   const pro2 = y => cam.d + cam.y - y;
   function premierPlan(ferme) { // herbes floues au tout premier plan et rayons de lumière
-    const f = 1.75, pas = 620, x0 = -((cam.x * cam.s * f) % (pas * 2)); P.raz();
-    for (let i = -2; i < LE / pas + 3; i++) { const q = des(i + 2 * floor(cam.x * cam.s * f / (pas * 2)), 3, 1), g = D[i & 1 ? 'devant1' : 'devant2'], k = 34 + q * 12, X = x0 + i * pas + q * 200, Y = HE + 42 - 14 * q + ferme * 160; if (X < -300 || X > LE + 300) continue; const bord = borne((abs(X - LE / 2) - 60) / 200, 0.0, 1); if (bord <= 0) continue; P.mode = 0; P.page = DECOR; P.alpha = 0.95 * bord; P.fixer(); const v = sin(t * 1.1 + i) * 5 * amb.vent; P.quad(X + g.x0 * k + v, Y + g.y0 * k, X + (g.x0 + g.l) * k + v, Y + g.y0 * k, X + (g.x0 + g.l) * k, Y + (g.y0 + g.h) * k, X + g.x0 * k, Y + (g.y0 + g.h) * k, g.u0, g.v0, g.u1, g.v1); }
+    const f = 1.75, pas = 860, x0 = -((cam.x * cam.s * f) % (pas * 2)); P.raz();
+    for (let i = -2; i < LE / pas + 3; i++) { const q = des(i + 2 * floor(cam.x * cam.s * f / (pas * 2)), 3, 1), g = D[i & 1 ? 'devant1' : 'devant2'], k = 34 + q * 12, X = x0 + i * pas + q * 200, Y = HE + 58 - 12 * q + ferme * 160; if (X < -300 || X > LE + 300) continue; const bord = borne((abs(X - LE / 2) - LE * 0.27) / 120, 0, 1); if (bord <= 0) continue; /* seulement dans les coins : jamais entre toi et ta bête */ P.mode = 0; P.page = DECOR; P.alpha = 0.95 * bord; P.fixer(); const v = sin(t * 1.1 + i) * 5 * amb.vent; P.quad(X + g.x0 * k + v, Y + g.y0 * k, X + (g.x0 + g.l) * k + v, Y + g.y0 * k, X + (g.x0 + g.l) * k, Y + (g.y0 + g.h) * k, X + g.x0 * k, Y + (g.y0 + g.h) * k, g.u0, g.v0, g.u1, g.v1); }
     if (region !== 'crocs') for (let i = 0; i < 4; i++) { const g = G.rayon, X = LE * (0.12 + i * 0.27) - (cam.x * 6) % 60, l = 46 + i * 17, b = 90, a = (0.055 + 0.035 * sin(t * 0.4 + i * 2)) * (region === 'bois' ? 1.5 : 1); P.mode = 0; P.page = OBJETS; P.add = 1; P.alpha = a; P.teinte = rgb(region === 'bois' ? '#9fc4ff' : '#fff2c0'); P.fixer(); P.quad(X - 30, -10, X - 30 + l, -10, X + b + l * 1.7, HE * 0.86, X + b, HE * 0.86, g.u0, g.v0, g.u1, g.v1); }
     P.raz();
   }
 
   return {
-    P, cam, particule, preparer, habiller, rendre, vue, taille(l, h, r) { LE = l; HE = h; P.ratio = r; P.taille(l, h, r); }, secouer: e => { e.choc = 1; }, get arbres() { return arbres; }, get region() { return region; },
+    P, cam, particule, preparer, habiller, rendre, vue, taille(l, h, r) { LE = l; HE = h; P.ratio = r; P.taille(l, h, r); }, secouer: e => { e.choc = 1; }, get arbres() { return arbres; }, get region() { return region; }, get plan() { return plan; },
     squelette: cle => pages[cle]?.m, reposer: cle => reposer(pages[cle].m),
     /** Pictogramme ou objet, sur une toile ordinaire : k = points par unité (un objet fait environ une unité). */
     picto(c, nom, x, y, k, a = 0) { const g = G[nom], W = planche.width, h = planche.height; if (!g) return; c.save(); c.translate(x, y); if (a) c.rotate(a); c.drawImage(planche, g.u0 * W, g.v0 * h, (g.u1 - g.u0) * W, (g.v1 - g.v0) * h, g.x0 * k, g.y0 * k, g.l * k, g.h * k); c.restore(); },

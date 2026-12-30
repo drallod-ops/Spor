@@ -243,7 +243,7 @@ export function ranger(morceaux, ppu, taille, haut = taille) {
 }
 
 /** Peint une bête entière dans une seule page et prépare son squelette. */
-export function peindre(corps, ppu = 150, taille = 1024) {
+export function peindre(corps, ppu = 150, taille = 1024, hauteur = taille) {
   const dos = dosVrai(corps), encre = encreDe(corps), o = { ...corps, encre }, B = peindreCorps(corps, dos, ppu), morceaux = [], jambes = membres(corps, dos), a = id => corps.pieces.some(p => p.id === id), P = id => corps.pieces.filter(p => p.id === id);
   const ajoute = (cle, m, k = 1) => { if (!morceaux.some(q => q.cle === cle)) morceaux.push({ cle, m, k }); };
   for (const p of corps.pieces) {
@@ -262,7 +262,7 @@ export function peindre(corps, ppu = 150, taille = 1024) {
     if (['lunettes', 'couronne', 'chapeauPaille', 'fleur', 'voile'].includes(p.id)) ajoute(p.id, DIVERS[p.id](o));
   }
   const m = aBec(corps) ? null : peindreMuseau(B, dos, encre, ppu), image = (cle, q) => ({ cle, image: q.toile, x0: q.x0, y0: q.y0, lu: q.l, hu: q.h });
-  const { toile: A, g } = ranger([image('corps', B), ...(m ? [image('museau', m)] : []), ...morceaux], ppu, taille);
+  const { toile: A, g } = ranger([image('corps', B), ...(m ? [image('museau', m)] : []), ...morceaux], ppu, taille, hauteur);
   return { toile: A, g, corps, ...squelette(corps, dos, g.corps) };
 }
 

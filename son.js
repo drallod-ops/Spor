@@ -76,6 +76,10 @@ const SONS = {
   duel() { coupSourd(150, 0.7, 0.35); souffle(0.5, 0.25, 300, 2400, 0.05); suite([196, 294], 0.13, 0.4, 0.3, 'triangle'); },
   coup() { coupSourd(210, 0.75); },
   grosCoup() { coupSourd(150, 0.95, 0.32); souffle(0.22, 0.6, 700, 160, 0.03); note(bruits, 900, 300, 0.12, 0.2, 'square'); },
+  gronde() { souffle(2.6, 1, 150, 70); for (let i = 0; i < 13; i++) note(bruits, 66 + random() * 26, 32, 0.16, 0.5, 'sine', ctx.currentTime + 0.15 + i * 0.18); }, // des sabots, ou la montagne
+  cor() { for (const t of [0, 0.4]) for (const f of [196, 294, 392]) note(bruits, f, f * 1.03, 0.34 + t, 0.17, 'sawtooth', ctx.currentTime + t); }, // l'alarme du village
+  plouf() { souffle(0.32, 0.55, 1100, 260); note(bruits, 330, 90, 0.2, 0.35); },
+  rocher() { coupSourd(105, 0.8, 0.34); souffle(0.3, 0.7, 620, 180); },
   fouette() { souffle(0.16, 0.55, 900, 3200); },
   esquive() { souffle(0.2, 0.45, 2600, 900); note(bruits, 420, 700, 0.12, 0.2); },
   parfait() { suite([659, 988, 1319], 0.05, 0.22, 0.35, 'triangle'); },

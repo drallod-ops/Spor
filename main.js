@@ -103,6 +103,7 @@ clic('b-importer', () => $('fichier').click());
 clicDoigt('b-pause', () => { sauver(); aller('pause'); });
 clicDoigt('b-reprendre', () => aller('jeu'));
 for (const id of ['b-clan', 'b-objectif']) clicDoigt(id, () => terre.P.carnet());
+clicDoigt('b-carte', () => terre.P.carte());
 clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });

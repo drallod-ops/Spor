@@ -1,8 +1,9 @@
 // Le face-à-face et le rodéo, vus de près : ce que prépare l'autre, ce que ton doigt peut répondre, et l'effet de chaque geste.
 import * as Son from './son.js';
 import { ENCRE } from './dessin.js';
-import { PARADE } from './duel.js';
+import { PARADE, apercu, quiGagne } from './duel.js';
 import { CHOSES } from './regions.js';
+import { RANCUNES } from './social.js';
 import { P2, PIECES2 } from './sim.js';
 
 const { sin, max, min, abs, PI, round } = Math;
@@ -14,10 +15,10 @@ const REPONSES = {
   parfait: ['Parfait !', OR, 'parfait'], bien: ['Bien !', VERT, 'bien'], rate: ['Raté…', GRIS, 'rate'], lent: ['Trop tard…', GRIS, 'rate'], pardon: ['Tes plumes te sauvent !', ROSE, 'bien'],
   teteTenue: ['Tête haute !', OR, 'fier'], pasImpressionne: ['Même pas peur…', GRIS, 'rate'], mepris: ['Pfff…', GRIS, 'rate'], apaise: ['Tout doux…', ROSE, 'bien'], espace: ['Ouf, de l’air', ROSE, 'bien'], fige: ['Tu restes figé…', GRIS, 'rate'],
   impressionne: ['Impressionnant !', OR, 'fier'], danseParfaite: ['Quelle danse !', ROSE, 'parfait'], sursaut: ['Tu as bougé !', GRIS, 'rate'], immobile: ['En confiance', ROSE, 'bien'], defiGagne: ['Quelle force !', OR, 'fier'], defiPerdu: ['Trop costaud…', GRIS, 'rate'],
-  fauche: ['Pas assez d’ADN', GRIS, 'rate'], vexe: ['Vexé !', GRIS, 'rate'], bouscule: ['Hé, doucement !', GRIS, 'rate'],
+  fauche: ['Pas assez d’ADN', GRIS, 'rate'], vexe: ['Vexé !', GRIS, 'rate'], bouscule: ['Hé, doucement !', GRIS, 'rate'], retenu: ['Pas si vite !', GRIS, 'rate'],
 };
 const COUPS = { mou: ['Pouf…', GRIS], surprise: ['Surprise !', OR], contre: ['Contre !', OR], pare: ['Paré…', GRIS], bien: ['Paf !', CREME], enchaine: ['Paf ! Paf !', OR], traitre: ['Coup bas !', ROUGE] };
-const ISSUES = { ami: ['Ami !', ROSE, 'ami'], soumis: ['À tes pieds !', OR, 'soumis'], aterre: ['À terre !', OR, 'aterre'], perdu: ['Aïe…', GRIS, 'mort'], paix: ['On fait la paix', ROSE, 'bien'], lasse: ['Trop vif pour lui !', VERT, 'bien'], ennui: ['Quel ennui…', GRIS, 'rate'] };
+const ISSUES = { ami: ['Ami !', ROSE, 'ami'], soumis: ['À tes pieds !', OR, 'soumis'], aterre: ['À terre !', OR, 'aterre'], perdu: ['Aïe…', GRIS, 'mort'], paix: ['On fait la paix', ROSE, 'bien'], lasse: ['Trop vif pour lui !', VERT, 'bien'], ennui: ['Quel ennui…', GRIS, 'rate'], partir: ['À plus !', CREME, 'esquive'] };
 
 export function surFace(u) {
   const { o, c, mot, ecrire, picto, tenue, doigt } = u, { $ } = o, rates = {}, flash = { t: 0, coul: '' };
@@ -32,8 +33,8 @@ export function surFace(u) {
   function expliquer(m, { type, geste, coup, b }) {
     const s = m.duel.signe, dire = (cle, txt, apres, attendu, muet) => { if (encore(`g-${cle}`, 1)) u.geler(txt, apres, attendu, muet); };
     if (type === 'appel') dire(`appel${geste}`, { haut: `${il(b)} se dresse pour te saluer. Fais pareil : glisse ton doigt vers le haut !`, bas: `${il(b)} s’incline pour te saluer. Fais pareil : glisse ton doigt vers le bas !`, tap: `${il(b)} chante pour te saluer. Réponds : touche l’écran !` }[geste], 0.6, [geste]);
-    if (type === 'menace') dire('menace', `${il(b)} te toise ! Garde ton doigt vers le haut pour lui tenir tête, ou vers le bas pour l’apaiser.`, 0.5);
-    if (type === 'ouverture') dire('ouverture', 'À toi de jouer ! Glisse ton doigt vers l’attitude de ton choix, ou touche pour chanter.', 0.35);
+    if (type === 'menace') dire('menace', `${il(b)} te toise ! Doigt vers le haut : tu lui tiens tête, ${b.n.f ? 'elle' : 'il'} te craint. Doigt vers le bas : tu l’apaises, ${b.n.f ? 'elle' : 'il'} t’aime.`, 0.5);
+    if (type === 'ouverture') dire('ouverture', `À toi ! Remplis le cœur : c’est ${b.n.f ? 'une amie' : 'un ami'}. Remplis l’éclair : ${b.n.f ? 'elle' : 'il'} se soumet.`, 0.35);
     if (type === 'attaque' && !s?.feinte) dire(coup, { haute: `${il(b)} vise ta tête ! Glisse vers le bas pour te baisser.`, basse: `${il(b)} vise tes pattes ! Glisse vers le haut pour sauter.`, charge: `${il(b)} charge ! Glisse en arrière pour l’éviter.` }[coup], max(0.3, (s?.duree ?? 1.1) - 0.27), [PARADE[coup]]);
     if (type === 'danse') dire('danse', 'Une danse ! Regarde bien, puis refais-la en rythme.', 0.15, null, true);
     if (type === 'regard') dire('regard', `${il(b)} te fixe… Lève le doigt et ne bouge plus du tout.`, 0.1, null, true);
@@ -44,7 +45,10 @@ export function surFace(u) {
   // ───────────── Ce qui se passe ─────────────
 
   const R = {
-    duel({ b, surprise, epreuve }) { Son.jouer('duel'); u.secouer(0.5); sonne = null; if (epreuve) o.annoncer(epreuve === 'ami' ? `${b.n.nom} t’écoute. Gagne son cœur !` : `${b.n.nom} relève le défi !`, { urgent: true }); else if (!surprise) Son.voix(b.espece, 'question'); },
+    duel({ b, surprise, epreuve, rancune, relais }) {
+      Son.jouer('duel'); u.secouer(0.5); sonne = null; if (relais) return; if (rancune) { Son.voix(b.espece, 'menace'); o.annoncer(`${b.nom} est encore ${RANCUNES[rancune]}. Gagne son cœur pour te faire pardonner un peu.`, { urgent: true }); return; }
+      if (epreuve) o.annoncer(epreuve === 'ami' ? `${b.n.nom} t’écoute. Gagne son cœur !` : `${b.n.nom} relève le défi !`, { urgent: true }); else if (!surprise) Son.voix(b.espece, 'question');
+    },
     zap({ x, y }) { Son.jouer('zap'); flash.t = 0.25; flash.coul = '255,240,150'; u.eclats({ x, y, z: 1.2 }, '#fff3a0', 16, 5); mot('Zap !', { x, y, z: 2.4 }, OR, 30); },
     signe(e) {
       const cle = e.type + (e.coup ?? ''); u.degeler(); Son.voix(e.b.espece, e.type); const q = tenue(e.b); if (e.geste === 'tap') q.chante = 0.5;
@@ -90,10 +94,16 @@ export function surFace(u) {
   function hud(m, change) {
     const d = m.duel; if (change('duel', !!d)) $('duel').hidden = !d; if (!d) return; const b = d.b;
     if (change('qui', b)) { $('duel-nom').textContent = u.nomCourt(b); for (const k of ['coeur', 'foudre']) { const g = $(`duel-${k}-g`).getContext('2d'); g.clearRect(0, 0, 64, 64); u.S.picto(g, k === 'coeur' ? 'coeur' : 'eclair', 32, 32, 50); } }
-    if (change('dc', round(d.coeur))) { $('duel-coeur').style.setProperty('--k', d.coeur / 100); $('duel-coeur').setAttribute('aria-label', `Amitié ${round(d.coeur)} sur 100`); }
-    if (change('df', round(d.foudre))) { $('duel-foudre').style.setProperty('--k', d.foudre / 100); $('duel-foudre').setAttribute('aria-label', `Crainte ${round(d.foudre)} sur 100`); }
+    // Le doigt tient une direction : la jauge montre déjà ce qu'elle gagnerait
+    const [pc, pk] = (libre(d) && apercu(m)[d.zone]) || [0, 0];
+    if (change('dc', `${round(d.coeur)}|${pc}`)) { $('duel-coeur').style.setProperty('--p', min(1, (d.coeur + max(0, pc)) / 100)); $('duel-coeur').style.setProperty('--k', d.coeur / 100); $('duel-coeur').setAttribute('aria-label', `Amitié ${round(d.coeur)} sur 100`); }
+    if (change('df', `${round(d.foudre)}|${pk}`)) { $('duel-foudre').style.setProperty('--p', min(1, (d.foudre + max(0, pk)) / 100)); $('duel-foudre').style.setProperty('--k', d.foudre / 100); $('duel-foudre').setAttribute('aria-label', `Crainte ${round(d.foudre)} sur 100`); }
     const blesse = d.combat || b.pv < b.pvMax; if (change('etat', blesse ? `v${b.pv.toFixed(1)}` : `p${d.patience}`)) $('duel-etat').innerHTML = blesse ? `<u role="img" aria-label="Santé" style="--k:${max(0, b.pv / b.pvMax)}"></u>` : Array.from({ length: 3 }, (_, i) => `<i class="${i < d.patience ? 'p' : ''}"></i>`).join('');
+    const q = quiGagne(m), n = d.file.length, e = b.n.f ? 'e' : ''; if (change('note', `${q >= 1.15 ? 2 : +(q >= 0.8)}${n}`)) $('duel-note').textContent = `${q >= 1.15 ? 'Tu l’impressionnes' : q >= 0.8 ? 'De ta taille' : `Plus imposant${e} que toi`}${n ? `, et ${n} autre${n > 1 ? 's' : ''} derrière` : ''}`;
   }
+
+  /** C'est au joueur de choisir son attitude. */
+  const libre = d => !d.fin && ['menace', 'ouverture'].includes(d.signe?.type);
 
   // ───────────── Dessin ─────────────
 
@@ -109,13 +119,18 @@ export function surFace(u) {
     if (z === 'tap') { const k = 1 - abs(sin(o.t * 5)); picto('note', x, y - 8, 46 + 6 * k); disque(x + 20, y + 24, 12 - 3 * k, '#ffffff'); return; }
     const [dx, dy, a] = SENS[z], g = min(1, q * 1.7); picto('fleche', x, y, 72, a); c.globalAlpha = q < 0.6 ? 1 : (1 - q) / 0.4; disque(x + dx * (g - 0.5) * 62, y + dy * (g - 0.5) * 62, 13, OR); c.globalAlpha = 1;
   }
-  /** Tout ce que l'on peut tenter : une pastille par direction. l = { zone: [image, texte, couleur, maintien] } */
+  /** Un nom de geste, suivi de ce qu'il change : +10 cœur, −22 cœur brisé, +17 éclair. */
+  function etiquette(txt, [coeur, foudre] = [0, 0], x, y, px, cote) {
+    const l = [[coeur, coeur > 0 ? 'coeur' : 'brise', coeur > 0 ? ROSE : GRIS], [abs(foudre) < 5 ? 0 : foudre, 'eclair', foudre > 0 ? OR : GRIS]].filter(q => q[0]), p = px * 0.95, w0 = u.mesurer(txt, px), n = v => `${v > 0 ? '+' : '−'}${abs(v)}`, w = l.reduce((a, q) => a + 7 + u.mesurer(n(q[0]), p) + p * 1.15, w0); let X = cote === 'left' ? x : cote === 'right' ? x - w : x - w / 2;
+    ecrire(txt, X, y, px, '#fff', { cote: 'left' }); X += w0; for (const [v, g, coul] of l) { X += 7; ecrire(n(v), X, y, p, coul, { cote: 'left' }); X += u.mesurer(n(v), p) + p * 0.55; picto(g, X, y - p * 0.34, p * 1.1); X += p * 0.6; }
+  }
+  /** Tout ce que l'on peut tenter : une pastille par direction. l = { zone: [image, texte, couleur, maintien, effet] } */
   function rosace(d, l, reste) {
-    const [x, y] = milieu(), nx = 62, ny = 44; anneau(x, y, 25, reste, reste > 0.3 ? CREME : ROUGE, 4);
+    const [x, y0] = milieu(), y = y0 - (l.tap ? 14 : 0), nx = 62, ny = l.tap ? 58 : 44; anneau(x, y, 25, reste, reste > 0.3 ? CREME : ROUGE, 4);
     for (const [z, q] of Object.entries(l)) {
-      const [g, txt, coul, tenu = 0] = q, [dx, dy] = SENS[z] ?? [0, 0], X = x + dx * nx, Y = y + dy * ny, la = z !== 'tap' && d.zone === z, r = (z === 'tap' ? 18 : 21) + (la ? 5 : 0);
+      if (!q) continue; const [g, txt, coul, tenu = 0, effet] = q, [dx, dy] = SENS[z] ?? [0, 0], X = x + dx * nx, Y = y + dy * ny, la = z !== 'tap' && d.zone === z, r = (z === 'tap' ? 18 : 21) + (la ? 5 : 0);
       disque(X, Y, r, la ? '#ffffff' : coul); picto(g, X, Y, r * 1.45, g === 'fleche' ? SENS[z][2] : 0); if (la && tenu > 0) anneau(X, Y, r + 5, tenu, coul, 6);
-      const px = la ? 16 : 14; if (z === 'haut') ecrire(txt, X, Y - r - 8, px); else if (z === 'bas') ecrire(txt, X + r + 7, Y + 6, px, '#fff', { cote: 'left' }); else if (z === 'avant') ecrire(txt, X + r + 7, Y + 5, px, '#fff', { cote: 'left' }); else if (z === 'arriere') ecrire(txt, X - r - 7, Y + 5, px, '#fff', { cote: 'right' });
+      const px = la ? 16 : 14; if (z === 'haut') etiquette(txt, effet, X, Y - r - 8, px); else if (z === 'tap') etiquette(txt, effet, X, Y + r + 14, 13); else etiquette(txt, effet, X + dx * (r + 7) + (z === 'bas' ? r + 7 : 0), Y + 5, px, z === 'arriere' ? 'right' : 'left');
     }
   }
   /** Ce qui va te tomber dessus : l'endroit visé, et un cercle qui se referme jusqu'au coup. */
@@ -157,11 +172,13 @@ export function surFace(u) {
     if (flash.t > 0) { const g = c.createRadialGradient(u.L / 2, u.H / 2, u.H * 0.3, u.L / 2, u.H / 2, u.L * 0.6), a = min(1, flash.t * 4); g.addColorStop(0, `rgba(${flash.coul},${a * 0.12})`); g.addColorStop(1, `rgba(${flash.coul},${a * 0.6})`); c.fillStyle = g; c.fillRect(0, 0, u.L, u.H); }
     if (d && sonne === d.b && s?.etourdi) { const [X, Y, k] = u.S.vue(d.b.x - d.b.r * 0.5, d.b.y, haut(d.b)); for (let i = 0; i < 4; i++) { const a = o.t * 4.5 + i * PI / 2; picto('etoile', X + Math.cos(a) * 0.5 * k * d.b.r, Y - 4 + sin(a) * 9, 20); } } else if (!s?.etourdi) sonne = null;
     if (s && !d.fin) {
-      const reste = 1 - s.t / s.duree, arme = m.st.force > 0, t = z => (s.tenu?.[z] ?? 0) / (s.type === 'menace' ? 0.75 : 0.42), frappe = arme && { avant: ['griffe', 'Frapper', ROUGE] };
+      const reste = 1 - s.t / s.duree, t = z => (s.tenu?.[z] ?? 0) / (s.type === 'menace' ? 0.75 : 0.42);
       if (s.type === 'attaque') danger(m, d, s);
       else if (s.type === 'appel') { if (aide) montrer(s.geste, reste); else { const [X, Y] = u.S.vue(d.b.x + 0.35, d.b.y, haut(d.b) * 0.96); anneau(X, Y - 46, 37, reste, reste > 0.35 ? CREME : ROUGE, 4); } }
-      else if (s.type === 'menace') rosace(d, { haut: ['eclair', 'Tenir tête', OR, t('haut')], bas: ['coeur', 'Apaiser', ROSE, t('bas')], arriere: ['fleche', 'Reculer', '#bfe6ff', t('arriere')], ...frappe, tap: ['note', '', CREME] }, reste);
-      else if (s.type === 'ouverture') rosace(d, { haut: ['eclair', 'Impressionner', OR, t('haut')], bas: ['coeur', 'Apaiser', ROSE, t('bas')], arriere: ['fleche', 'Reculer', '#bfe6ff', t('arriere')], ...frappe, tap: ['note', '', CREME] }, reste);
+      else if (libre(d)) { // les mêmes gestes, les mêmes mots, partout ; et ce que chacun changerait
+        const e = apercu(m), sortie = !d.combat ? 'S’en aller' : d.epreuve === 'duel' ? null : d.parades ? `Rompre ${d.serie + 1}/2` : 'Esquive d’abord';
+        rosace(d, { haut: ['eclair', 'Tenir tête', OR, t('haut'), e.haut], bas: ['coeur', 'Apaiser', ROSE, t('bas'), e.bas], arriere: sortie && ['fleche', sortie, d.combat && !d.parades ? '#b9b3cc' : '#bfe6ff', t('arriere')], avant: m.st.force > 0 && ['griffe', 'Frapper', ROUGE, 0, e.avant], tap: s.type === 'ouverture' && ['note', 'Chanter', CREME, 0, e.tap] }, reste);
+      }
       else ({ danse, regard, defi, offre: s => offre(m, d, s) })[s.type]?.(s);
     }
     if (q) {

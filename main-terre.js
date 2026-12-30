@@ -3,7 +3,7 @@ import * as T from './terre.js';
 import * as Son from './son.js';
 import { CORPS, corpsJoueur } from './especes.js';
 import { L as LT, H as HT, NATURE, ORDRE, REGIONS } from './regions.js';
-import { HUMEUR_CLAN, SEUIL_AMI, SEUIL_CRAINTE, attitude } from './social.js';
+import { HUMEUR_CLAN, SEUIL_AMI, SEUIL_CRAINTE, attitude, rancune } from './social.js';
 import { acteur, animer, imagePiece, imageSilhouette } from './betes.js';
 import { zoneDe } from './duel.js';
 import { creerScene } from './scene.js';
@@ -35,16 +35,16 @@ export function ecranTerre(o) {
   const lever = () => { $('nuit').classList.remove('la'); };
 
   function peindre(m) {
-    const p = o.partie, R = m.R, qui = m.final ? [...ORDRE.map(r => REGIONS[r].chef), 'toupi', 'commere'] : [R.clan, R.chef, ...R.proies, R.rodeur, R.voleur, R.garde, 'commere'], signature = `${m.region}|${p.terre.graine}|${qui.length}`;
+    const p = o.partie, R = m.R, qui = m.final ? [...ORDRE.map(r => REGIONS[r].chef), 'toupi', 'commere'] : [R.clan, R.chef, ...R.proies, R.rodeur, R.garde, 'commere', R.voleur, ...(m.visiteur ? [m.visiteur] : [])], signature = `${m.region}|${p.terre.graine}|${qui}`;
     for (const r of ORDRE) S.portraits(REGIONS[r].clan, CORPS[REGIONS[r].clan], r, r === m.region ? ['normal', 'content', 'mefiant', 'colere', 'peur'] : [VISAGE[attitude(T.peuple(m, REGIONS[r].clan))]]);
     S.portraits(R.chef, CORPS[R.chef], m.region, ['normal', 'content', 'peur']); S.portraits('commere', CORPS.commere, 'prairie', ['content', 'rire']);
     if (peint === signature) habiller(); else S.preparer(m.region, m.terrain, Object.fromEntries([['joueur', corpsJoueur(p.corps)], ...qui.map(e => [e, CORPS[e]])])); peint = signature; // rien n'a bougé : seul le joueur est repeint
   }
-  /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ou de voyager ; cellule = { corps de nageur, pièces qui vont tomber }, s'il sort tout juste de l'eau. */
-  async function entrer(nouvelles = null, cellule = null) {
+  /** Ouvre la région où se trouve le joueur. nouvelles = ce que raconte le matin, s'il vient de dormir ; cellule = { corps de nageur, pièces qui vont tomber }, s'il sort tout juste de l'eau ; marche = il arrive à pied de la région d'à côté. */
+  async function entrer(nouvelles = null, cellule = null, marche = false) {
     const p = o.partie, R = REGIONS[p.terre.region];
     if (!S) { S = creerScene($('scene')); if (!S) return o.impossible(); }
-    o.aller('nuit'); $('nuit').classList.toggle('aube', !!cellule); await rideau(cellule ? 'La terre ferme' : p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, cellule ? 'Respire un grand coup…' : `Jour ${p.terre.jour}`);
+    o.aller('nuit'); $('nuit').classList.toggle('aube', !!cellule); await rideau(cellule ? 'La terre ferme' : p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, cellule ? 'Respire un grand coup…' : marche ? R.devise : `Jour ${p.terre.jour}`);
     if (o.partie !== p) { lever(); return; } // on a quitté entre-temps
     if (p.perdue && !Number.isFinite(p.perdue.x)) p.perdue = null;
     o.monde = T.creerMonde(p); acteurs = new WeakMap(); taille(L, H); peindre(o.monde); remise(); camera(o.monde, 0);
@@ -132,13 +132,14 @@ export function ecranTerre(o) {
       const v = hypot(j.vx, j.vy); if (v > 0.5) e.regard = { x: j.vx, y: j.vy * 0.5 }; else if (m.vise) vers(m.vise);
       const danger = m.betes.find(q => q.cible === j); if (danger && v < 0.5) vers(danger);
       e.humeur = j.tMal > 0 ? 'mal' : o.expression() ?? (j.dresse ? 'colere' : m.danse ? 'amour' : danger ? 'peur' : j.tCharge && m.st.viande ? 'colere' : j.tapi ? 'mefiant' : 'normal');
-      if (m.dodo) { e.dort = true; } return e;
+      if (m.dodo) e.dort = true; return e;
     }
     if (d?.b === b || (m.choix?.type === 'aterre' && m.choix.b === b)) return autreEnFace(m, d, b, e);
     const P = m.partie.terre.peuples[b.espece], cible = b.cible ?? (b.fuite ? b.menace : m.duel ? m.duel.b : dist(b, j) < 7 ? j : null); if (cible) vers(cible);
     const at = b.role === 'clan' && P ? attitude(P) : null, equipe = b.role === 'membre' && !b.invite ? m.partie.terre.equipe.find(q => q.nom === b.nom) : null;
     e.humeur = b.tMal > 0 ? 'mal' : b.emo?.h ?? (b.partenaire ? 'amour' : b.fuite ? 'peur' : b.mode === 'chasse' || (b.allie && m.ordre) ? 'colere' : b.mode === 'pleure' ? 'triste' : b.allie ? (equipe && equipe.loy < 42 ? 'mefiant' : 'content') : b.ami || b.invite ? 'content' : b.plie ? 'triste' : b.role === 'chasseur' ? 'mefiant' : at && dist(b, j) < 9 ? VISAGE[at] : 'normal');
-    if (b.mode === 'dort') e.dort = true;
+    if (b.mode === 'dort') e.dort = true; if (b.ko > 0) { e.ko = true; e.vx = e.vy = 0; return e; }
+    if (b.ligue || b.galop) { e.humeur = b.ligue ? 'colere' : 'peur'; e.bouche = 0.5; }
     if (b.role === 'chasseur' && b.cible) { e.px = 0.5; e.py = -0.35; e.bouche = 0.4; }
     if (m.duel && (b.role === 'clan' || b.allie) && dist(b, m.duel.b) < 9) { const h = m.duel.fin; if (h && !b.geste) e.saut = abs(sin(o.t * 9 + b.r * 30)) * 0.25; }
     if (b.incline) e.py = -1;
@@ -181,6 +182,7 @@ export function ecranTerre(o) {
   function vivant(m, b, dt) {
     const q = tenue(b), M = S.squelette(q.p); if (!M) return null;
     const e = posture(m, b); q.x = b.x + e.dx; q.y = b.y + (b === m.joueur && m.prise ? 0.05 : 0); q.r = b.r; q.aura = e.aura; q.force = (b.tMal ?? 0) > 0.18 ? 0.75 : 0; q.eclair = '#ffffff'; q.alpha = 1;
+    const nage = b.eau && !m.duel && !(b.tCharge > 0) ? 1 : 0; q.eau = abs(nage - (q.eau ?? nage)) < 0.02 ? nage : q.eau + (nage - q.eau) * min(1, dt * 6);
     if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.choix && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
     else if (b.role === 'chasseur' && !b.cible && !b.emo && m.terrain.sol(b.x, b.y) === 'haute' && m.duel?.b !== b) q.alpha = m.st.oreilles ? 0.85 : 0.3; // tapi dans l'herbe : il faut de bonnes oreilles
     q.voile = (q.voile ?? 0) + (+!!(m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.3) - (q.voile ?? 0)) * min(1, dt * 9); q.alpha *= 1 - q.voile; // en face-à-face, personne ne passe devant
@@ -189,7 +191,6 @@ export function ecranTerre(o) {
 
   // ───────────── La scène ─────────────
 
-  const PICTO_CLAN = { ami: 'coeur', plie: 'griffe' };
   function composer(m, dt) {
     const j = m.joueur, p = m.partie, T0 = p.terre.taniere, betes = [], objets = [], icones = []; let curieux = 0; const visible = (q, r = 3) => abs(q.x - cam.x) < (L / 2 / cam.s + r) * max(1, (cam.d + cam.y - q.y) / cam.d) && q.y > cam.y - 44 && q.y < cam.y + cam.d;
     for (const b of m.betes) {
@@ -201,7 +202,7 @@ export function ecranTerre(o) {
       else if (!m.duel && b.cible === j) icones.push({ g: 'exclam', x: b.x, y: b.y, z: haut + 0.2 + 0.06 * sin(o.t * 12), k: 0.5, teinte: '#ff8f7a' });
       else if (b.partenaire) icones.push({ g: 'coeur', x: b.x, y: b.y, z: haut + 0.25 + 0.08 * sin(o.t * 5), k: 0.55 });
       else if (b.mode === 'dort') icones.push({ g: 'zzz', x: b.x + 0.5 * b.sens, y: b.y, z: haut + 0.1 + 0.12 * sin(o.t * 2), k: 0.4 });
-      else if (!m.duel && b.role === 'clan' && !b.enfant && !b.fuite && dist(b, j) < 9 && (b.ami || b.plie)) icones.push({ g: PICTO_CLAN[b.ami ? 'ami' : 'plie'], x: b.x, y: b.y, z: haut + 0.1, k: 0.26, alpha: 0.9 });
+      else if (!m.duel && b.role === 'clan' && !b.enfant && !b.fuite && !(b.ko > 0) && dist(b, j) < 9) { const g = b.ligue || rancune(T.peuple(m, b.espece), b.nom) ? 'rogne' : b.ami ? 'coeur' : b.plie ? 'griffe' : b.sentinelle ? 'bouclier' : null; if (g) icones.push({ g, x: b.x, y: b.y, z: haut + 0.1, k: g === 'rogne' || g === 'bouclier' ? 0.32 : 0.26, alpha: 0.9 }); }
     }
     const moi = vivant(m, j, dt); betes.push(moi); if (envol && !envol.pose) { moi.alpha = 0; objets.push({ g: 'coquille', alpha: 0, x: j.x - DEPART * (1 - envol.k), y: j.y, l: 2.4 }); } // l'ombre de la nageuse court sur le sol
     if (j.porte && !m.duel && !m.mort) { const M = S.squelette('joueur'), [bx, by] = M.dos[6]; objets.push({ g: j.porte.g, x: j.x + (bx + 0.1) * j.r * moi.a.sens, y: j.y + 0.08, z: max(0, (M.sol - by + moi.a.py * 0.25 + moi.a.saut) * j.r - 0.42), k: 0.5, devant: 0.1 }); }
@@ -209,23 +210,28 @@ export function ecranTerre(o) {
     for (const f of m.objets) if (visible(f) && !(m.duel && f.y > m.duel.centre.y + 0.3)) objets.push({ g: f.g, x: f.x, y: f.y, z: f.h, k: f.g === 'gibier' ? 0.6 : 0.56, lueur: f.vole || f.g === 'perle' || f.g === 'coquille' ? '#ffe07a' : undefined });
     for (const k of m.carcasses) if (visible(k)) objets.push({ g: 'gibier', x: k.x, y: k.y, k: 0.55 + 0.5 * k.r * (0.45 + 0.55 * k.reste / k.max), l: 1.6 });
     if (m.capsule && visible(m.capsule)) objets.push({ g: 'coquille', x: m.capsule.x, y: m.capsule.y, z: 0.1 + 0.08 * sin(o.t * 2), k: 0.85, lueur: '#ffe07a' });
-    if (p.perdue && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, alpha: 0, lueur: '#ff8fc0' });
+    if (p.perdue?.r === m.region && visible(p.perdue)) objets.push({ g: 'coquille', x: p.perdue.x, y: p.perdue.y, z: 0.1, alpha: 0, lueur: '#ff8fc0' });
     for (let i = secoues.length - 1; i >= 0; i--) { const a = secoues[i]; a.choc = max(0, a.choc - dt * 1.5); if (!a.choc) secoues.splice(i, 1); }
-    const f = calme.matches ? 0 : secousse; return { cam: { ...cam, x: cam.x + sin(o.t * 71) * f * 0.1, hz: cam.hz + cos(o.t * 83) * f * 6 }, betes, objets, icones, heros: j, moi, dt, fermer: m.duel ? 1 : 0, fruits: m.R.fruits, baies: m.st.plantes && ['baies'] };
+    // Les dangers se lisent au sol : la bande d'une cavalcade, l'ombre d'une pierre qui tombe, le rond d'une lumière qui protège
+    const sol = [], C = m.cavalcade; if (C) sol.push({ type: 'bande', x: j.x, y: C.y, large: C.large, sens: C.sens, coul: '#ff4a3a', alpha: C.t > 0 ? 0.2 + 0.1 * sin(o.t * 9) : 0.12 });
+    for (const q of m.chutes) if (visible(q)) { const k = borne(1 - q.t / 1.3, 0.1, 1); sol.push({ type: 'ombre', x: q.x, y: q.y, r: q.r * (0.7 + 1.1 * k), coul: '#2a0f22', alpha: 0.3 + 0.6 * k }, { type: 'halo', x: q.x, y: q.y, r: q.r * 1.12, coul: '#ff5a3a', alpha: 0.9 }); if (q.t < 0.55) objets.push({ g: 'roc', decor: true, x: q.x, y: q.y, z: q.t * 20, a: q.t * 7, k: 0.95, l: 0 }); }
+    if (m.terrain.lumieres) for (const q of m.terrain.lumieres) if (visible(q, 6)) { const dedans = dist(q, j) < q.r; sol.push({ type: 'halo', x: q.x, y: q.y, r: q.r * 1.04, coul: dedans ? '#ffe9a0' : '#b8c8ff', alpha: dedans ? 0.75 : 0.4 }); }
+    const f = calme.matches ? 0 : secousse; return { cam: { ...cam, x: cam.x + sin(o.t * 71) * f * 0.1, hz: cam.hz + cos(o.t * 83) * f * 6 }, betes, objets, icones, sol: m.duel ? [] : sol, heros: j, moi, dt, fermer: m.duel ? 1 : 0, fruits: m.R.fruits, baies: m.st.plantes && ['baies'] };
   }
 
   // ───────────── Par-dessus la scène ─────────────
 
   /** Texte cerné, lisible sur n'importe quel fond. */
-  function ecrire(txt, x, y, px, coul = '#fff', { cote = 'center', alpha = 1 } = {}) { c.globalAlpha = alpha; c.font = `900 ${px}px ${POLICE}`; c.textAlign = cote; c.lineJoin = 'round'; c.lineWidth = px * 0.26; c.strokeStyle = ENCRE; c.strokeText(txt, x, y); c.fillStyle = coul; c.fillText(txt, x, y); c.globalAlpha = 1; }
-  const picto = (g, x, y, k, a = 0) => S.picto(c, g, x, y, k, a);
+  function ecrire(txt, x, y, px, coul = '#fff', { cote = 'center', alpha = 1, sur = c } = {}) { sur.globalAlpha = alpha; sur.font = `900 ${px}px ${POLICE}`; sur.textAlign = cote; sur.lineJoin = 'round'; sur.lineWidth = px * 0.26; sur.strokeStyle = ENCRE; sur.strokeText(txt, x, y); sur.fillStyle = coul; sur.fillText(txt, x, y); sur.globalAlpha = 1; }
+  const mesurer = (txt, px) => { c.font = `900 ${px}px ${POLICE}`; return c.measureText(txt).width; };
+  const picto = (g, x, y, k, a = 0, sur = c) => S.picto(sur, g, x, y, k, a);
   /** Petit mot qui s'envole. ou = { x, y, z } dans le monde, ou { X, Y } à l'écran. */
   function mot(txt, ou, coul = '#fff', px = 20, g = null, t = 1) { mots.push({ txt, coul, px, g, t: 0, vie: t, ...ou }); if (mots.length > 14) mots.shift(); }
   function envoler(dt) {
     const pris = [], carte = o.monde.duel ? L - o.marges.x - 232 : L; // on n'écrit ni sur un autre mot, ni sous la carte du face-à-face
     for (let i = 0; i < mots.length; i++) {
       const q = mots[i]; q.t += dt; if (q.t > q.vie) { mots.splice(i--, 1); continue; } let X = q.X, Y = q.Y; if (X === undefined) { const v = S.vue(q.x, q.y, q.z ?? 1.6); if (v[3] < 2) continue; [X, Y] = v; }
-      const k = min(1, q.t * 7), e = k < 1 ? 1.35 - 0.35 * k : 1, a = min(1, (q.vie - q.t) * 4), px = q.px * e; c.font = `900 ${q.px}px ${POLICE}`; const w = c.measureText(q.txt).width / 2 + (q.g ? q.px : 0) + 6;
+      const k = min(1, q.t * 7), e = k < 1 ? 1.35 - 0.35 * k : 1, a = min(1, (q.vie - q.t) * 4), px = q.px * e, w = mesurer(q.txt, q.px) / 2 + (q.g ? q.px : 0) + 6;
       let y = max(q.px + 6, Y - 34 * (1 - (1 - q.t / q.vie) ** 2)); for (const [x2, y2, w2, h2] of pris) if (abs(X - x2) < w + w2 && y > y2 - h2 && y - q.px < y2) y = y2 + q.px * 1.05; pris.push([X, y, w, q.px]);
       X = borne(X, w, (y < 116 ? carte : L) - w); ecrire(q.txt, X, y, px, q.coul, { alpha: a }); if (q.g) { c.globalAlpha = a; picto(q.g, X + w - q.px * 0.5, y - px * 0.34, px * 0.95); c.globalAlpha = 1; }
     }
@@ -261,8 +267,10 @@ export function ecranTerre(o) {
       for (const b of m.betes) if (b.pv < b.pvMax && !b.allie && !b.ami && !b.plie && !b.suit && (b.role === 'proie' || b.role === 'chasseur' || b.role === 'garde')) { const [X, Y, , D] = S.vue(b.x, b.y, (S.squelette(cle(b))?.haut ?? 1) * b.r + 0.25), w = 34; if (D < 3 || abs(X - L / 2) > L / 2) continue; c.fillStyle = 'rgba(20,20,60,.6)'; c.fillRect(X - w / 2 - 1, Y - 4, w + 2, 7); c.fillStyle = '#ff7a6b'; c.fillRect(X - w / 2, Y - 3, w * max(0, b.pv / b.pvMax), 5); }
       // Le cercle des Lumignons : rester immobile, entouré
       if (m.region === 'bois' && m.lumieres >= 2 && m.cercle > 0.15) { const [X, Y, s, D] = S.vue(j.x, j.y), R = j.r * s * 1.7, k = min(1, m.cercle / 2.6); c.lineWidth = 5; c.strokeStyle = 'rgba(20,20,60,.5)'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, 0, 7); c.stroke(); c.strokeStyle = m.lumieres >= 3 ? '#a8ffd8' : '#cfd6ff'; c.beginPath(); c.ellipse(X, Y, R, R * cam.h / D, 0, -PI / 2, -PI / 2 + PI * 2 * (m.lumieres >= 3 ? k : 0.02)); c.stroke(); ecrire(m.lumieres >= 3 ? 'Ne bouge plus…' : `${m.lumieres} Lumignons sur 3`, X, Y + 34, 15, '#d8fff0'); }
+      // Le nom du pays voisin, sur l'écriteau au bout du chemin
+      for (const q of m.terrain.passages) { const d = dist(q, j); if (d > 19) continue; const [X, Y, , D] = S.vue(q.px, q.py, 2.45); if (D > 3) ecrire(REGIONS[q.vers].nom, X, Y, 15, '#ffe9a8', { alpha: min(1, (19 - d) / 4) }); }
       fleches(m, p, j);
-      if (p.perdue) { const [X, Y, , D] = S.vue(p.perdue.x, p.perdue.y, 0.9 + 0.1 * sin(o.t * 2)); if (D > 3 && abs(X - L / 2) < L / 2) { const im = vignette(p.perdue.piece); c.drawImage(im, X - 24, Y - 24, 48, 48); } }
+      if (p.perdue?.r === m.region) { const [X, Y, , D] = S.vue(p.perdue.x, p.perdue.y, 0.9 + 0.1 * sin(o.t * 2)); if (D > 3 && abs(X - L / 2) < L / 2) { const im = vignette(p.perdue.piece); c.drawImage(im, X - 24, Y - 24, 48, 48); } }
     }
     face.dessiner(m, dt); envoler(dt);
     if (m.dodo) { tNuit = min(1, tNuit + dt * 0.8); c.globalAlpha = tNuit * 0.85; c.fillStyle = '#1b1a4a'; c.fillRect(0, 0, L, H); c.globalAlpha = 1; } else tNuit = 0;
@@ -275,7 +283,8 @@ export function ecranTerre(o) {
     const but = T.objectif(m), Tn = p.terre.taniere, alerte = m.betes.filter(b => b.role === 'chasseur' && (b.cible?.joueur || b.cible?.allie));
     for (const b of alerte) if (b.cible.role === 'petit') fleche(m, b, '#ff8f6b', 'larme'); else if (b.cible === j || m.st.alerte) fleche(m, b, '#ff6b5e', 'exclam');
     if (m.st.alerte) for (const b of m.betes) if (b.role === 'chasseur' && !b.cible && dist(b, j) < 26) fleche(m, b, '#ffb0a0', 'oeil');
-    if (p.perdue) fleche(m, p.perdue, '#ff9fc0', (x, y) => c.drawImage(vignette(p.perdue.piece), x - 14, y - 14, 28, 28));
+    for (const b of m.betes) if (b.ligue && !b.fini && !b.part) fleche(m, b, '#ff6b5e', 'griffe');
+    if (p.perdue?.r === m.region) fleche(m, p.perdue, '#ff9fc0', (x, y) => c.drawImage(vignette(p.perdue.piece), x - 14, y - 14, 28, 28));
     if (m.capsule && (p.terre.heritage === 'malin' || dist(m.capsule, j) < 24)) fleche(m, m.capsule, '#ffe9a8', 'coquille');
     if (j.pv <= 2 && !m.final) fleche(m, Tn, '#e9c79a', 'taniere');
     // Sans rien en vue, un carnivore flaire le troupeau le plus proche
@@ -299,7 +308,7 @@ export function ecranTerre(o) {
     if (change('bande', [p.bande, q.petits, q.niveau, p.corps.c1].join())) { $('bande').hidden = p.social !== 'bande'; $('bande').innerHTML = Array.from({ length: T.tailleBande(p) }, (_, i) => `<i style="${i < p.bande ? `background:${p.corps.c1}` : i < p.bande + q.petits ? `background:${p.corps.c1};scale:.6` : ''}"></i>`).join(''); $('bande').setAttribute('aria-label', `${p.bande} compagnon${p.bande > 1 ? 's' : ''}, ${q.petits} petit${q.petits > 1 ? 's' : ''}`); }
     if (change('jauge', `${q.niveau}|${k.toFixed(3)}`)) { $('jauge').innerHTML = T.SEUILS2.map((_, i) => `<i style="--k:${i + 1 < q.niveau ? 1 : i + 1 === q.niveau ? k : 0}"></i>`).join(''); $('jauge').setAttribute('aria-label', `${T.NIVEAUX2[q.niveau - 1]}, niveau ${q.niveau} sur 5`); }
     if (change('porte', j.porte?.g ?? '')) { const e = $('porte'); e.hidden = !j.porte; if (j.porte) { const g = e.getContext('2d'); g.clearRect(0, 0, 72, 72); S.picto(g, j.porte.g, 36, 58, 52); } }
-    const but = d || m.prise || m.choix ? null : T.objectif(m); $('b-objectif').hidden = !but;
+    const but = d || m.prise || m.choix ? null : m.alarme ? { txt: 'Alarme ! Éloigne-toi du village', g: 'exclam', urgent: true, reste: m.alarme / 45 } : T.objectif(m); $('b-objectif').hidden = !but;
     if (but) { if (change('but', but.txt + but.g)) { $('objectif-txt').textContent = but.txt; const g = $('objectif-g').getContext('2d'); g.clearRect(0, 0, 56, 56); S.picto(g, but.g, 28, PIEDS_AU_SOL.has(but.g) ? 47 : 28, 42); $('b-objectif').classList.toggle('urgent', !!but.urgent); } if (but.reste !== undefined || hudVu.reste) { hudVu.reste = but.reste !== undefined; $('b-objectif').style.setProperty('--k', but.reste ?? 0); } }
     clan(m); const l = d ? (d.fin || d.epreuve ? [] : [{ id: 'fuir', txt: 'Filer', g: 'fleche' }]) : T.actions(m); m.boutons = l.map(a => a.id);
     if (change('boutons', l.map(a => a.id + a.txt + a.g).join())) $('contexte').replaceChildren(...l.map(bouton));
@@ -368,7 +377,7 @@ export function ecranTerre(o) {
     if (code === 'ShiftLeft' || code === 'KeyC') { touches.tapi = bas_; return true; } if (!bas_) return false;
     if (code === 'Space' && m.duel) { if (!e.repeat) voulu.tap = true; return true; } if (code === 'KeyR') { voulu.cri = true; return true; }
     if (/^Digit[123]$/.test(code)) { if (m.choix) voulu.choix = m.choix.options[+code[5] - 1] ?? null; else voulu.action = T.actions(m)[+code[5] - 1]?.id ?? null; return true; }
-    if (code === 'Escape' && m.duel && !m.duel.epreuve) { voulu.fuir = true; return true; } if (code === 'KeyJ' && !occupe()) { P.carnet(); return true; } return false;
+    if (code === 'Escape' && m.duel && !m.duel.epreuve) { voulu.fuir = true; return true; } if (['KeyJ', 'KeyM'].includes(code) && !occupe()) { P[code === 'KeyJ' ? 'carnet' : 'carte'](); return true; } return false;
   }
   function entree(e) {
     if (pouce.id !== null && !pouce.fait && o.t - pouce.t0 > (abs(pouce.dy) > 9 ? 0.35 : 0.17)) { pouce.fait = 'bond'; o.bondir(); }
@@ -391,7 +400,7 @@ export function ecranTerre(o) {
   /** Portrait d'un chef ou d'un clan, déjà peint au chargement. */
   function visage(e, h = 'content') { const l = S.portraits(e, null, null, []); return l[h] ?? Object.values(l)[0] ?? null; }
 
-  const outils = { o, c, cam, doigt, tenue, mot, ecrire, picto, geler, degeler, visage, VISAGE, vignette, dessinerClan, nomCourt, entrer, cle, voulu, tactile,
+  const outils = { o, c, cam, doigt, tenue, mot, ecrire, mesurer, picto, geler, degeler, visage, VISAGE, vignette, dessinerClan, nomCourt, entrer, cle, voulu, tactile,
     get S() { return S; }, get L() { return L; }, get H() { return H; }, get bas() { return bas; },
     silhouette(posture) { const k = structuredClone(o.partie.corps); k.posture = posture; camper(k); return imageSilhouette(corpsJoueur(k), 150); },
     habiller, secouer: n => { secousse = max(secousse, n); }, ralentir: t => { ralenti = t; }, sauter: () => { tSaut = 0.42; }, chanter: () => { tChante = 0.4; }, fendre: () => { tFente = 0.26; },

@@ -3,10 +3,10 @@
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const REGIONS = {
-  prairie: { nom: 'Grande Prairie', article: 'la Grande Prairie', clan: 'toupi', chef: 'grandtoupi', proies: ['gambadou', 'cornibou'], rodeur: 'rodouille', voleur: 'chipouille', garde: 'ronchonours', fruits: ['pomme', 'poire'], sol: ['fleurCadeau', 'fleurCadeau', 'noix'], coutume: 'Curieux et bavards. Refais leurs gestes : ils adorent ça.' },
-  bois: { nom: 'Bois Murmure', article: 'le Bois Murmure', clan: 'lumignon', chef: 'merelanterne', proies: ['mousseron', 'fougerin'], rodeur: 'ombrechat', voleur: 'chapardeur', garde: 'vieuxchene', fruits: ['noix', 'prune'], sol: ['champignon', 'champignon', 'fleurCadeau'], coutume: 'Très timides. Approche doucement et ne bouge plus quand ils te fixent.', cle: 'Reste immobile au milieu de trois Lumignons' },
-  crocs: { nom: 'Crocs Rouges', article: 'les Crocs Rouges', clan: 'grognac', chef: 'grokhan', proies: ['bondille', 'trottelle'], rodeur: 'raptouille', voleur: 'vautrille', garde: 'rochebedaine', fruits: ['orange', 'prune'], sol: ['noix', 'viande', 'noix'], coutume: 'Ils respectent la force. Tiens-leur tête et ne baisse jamais les yeux.', cle: 'Gagne trois fois dans l’arène' },
-  marais: { nom: 'Marais aux Échanges', article: 'le Marais aux Échanges', clan: 'troquin', chef: 'baronne', proies: ['flaquin', 'nenuphon'], rodeur: 'buchodile', voleur: 'pincemi', garde: 'tortillon', fruits: ['poire', 'orange'], sol: ['poisson', 'perle', 'poisson'], coutume: 'Marchands dans l’âme. Un cadeau reçu est un cadeau rendu.', cle: 'Offre une perle à la Baronne' },
+  prairie: { nom: 'Grande Prairie', article: 'la Grande Prairie', clan: 'toupi', chef: 'grandtoupi', proies: ['gambadou', 'cornibou'], rodeur: 'rodouille', voleur: 'chipouille', garde: 'ronchonours', fruits: ['pomme', 'poire'], sol: ['fleurCadeau', 'fleurCadeau', 'noix'], devise: 'La plaine des cavalcades', coutume: 'Curieux et bavards. Refais leurs gestes : ils adorent ça.' },
+  bois: { nom: 'Bois Murmure', article: 'le Bois Murmure', clan: 'lumignon', chef: 'merelanterne', proies: ['mousseron', 'fougerin'], rodeur: 'ombrechat', voleur: 'chapardeur', garde: 'vieuxchene', fruits: ['noix', 'prune'], sol: ['champignon', 'champignon', 'fleurCadeau'], devise: 'Reste près des lumières…', coutume: 'Très timides. Approche doucement et ne bouge plus quand ils te fixent.', cle: 'Reste immobile au milieu de trois Lumignons' },
+  crocs: { nom: 'Crocs Rouges', article: 'les Crocs Rouges', clan: 'grognac', chef: 'grokhan', proies: ['bondille', 'trottelle'], rodeur: 'raptouille', voleur: 'vautrille', garde: 'rochebedaine', fruits: ['orange', 'prune'], sol: ['noix', 'viande', 'noix'], devise: 'Ne réveille pas les rochers !', coutume: 'Ils respectent la force. Un combat de face ne vexe personne ; un coup en traître, si.', cle: 'Gagne trois fois dans l’arène' },
+  marais: { nom: 'Marais aux Échanges', article: 'le Marais aux Échanges', clan: 'troquin', chef: 'baronne', proies: ['flaquin', 'nenuphon'], rodeur: 'buchodile', voleur: 'pincemi', garde: 'tortillon', fruits: ['poire', 'orange'], sol: ['poisson', 'perle', 'poisson'], devise: 'De nénuphar en nénuphar', coutume: 'Marchands dans l’âme. Un cadeau reçu est un cadeau rendu.', cle: 'Offre une perle à la Baronne' },
 };
 export const ORDRE = Object.keys(REGIONS);
 /** De quelle région on passe à quelle autre. */
@@ -87,7 +87,8 @@ const PLANS = {
     passages: [{ vers: 'bois', x: 126.5, y: 9 }, { vers: 'crocs', x: 126.5, y: 41 }, { vers: 'marais', x: 126.5, y: 71 }],
     hautes: [[28, 37, 3.8], [41, 55, 4.4], [56, 38, 3.6], [84, 31, 3.8], [110, 50, 4.2], [48, 24, 3.6], [68, 60, 4], [92, 55, 3.4]],
     geants: [[46, 14], [58, 68], [114, 23]], geant: 'geant', kGeant: 1, troupeaux: [['gambadou', 42, 40], ['cornibou', 64, 55], ['gambadou', 90, 62], ['cornibou', 78, 15]],
-    boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1', 'buisson2'], fruitiers: ['arbre1', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 200,
+    boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1'], fruitiers: ['arbre1', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 84, part: 0.46,
+    reliefs: [['butte', 36, 28, 1], ['butte', 57, 12, 1.15], ['butte', 83, 50, 0.9], ['butte', 51, 60, 1], ['butte', 93, 68, 0.95], ['butte', 98, 24.5, 1.1], ['butte', 27, 13, 1.1], ['butte', 116, 56, 1]],
     maisons: [['maison1', -4.6, -5.4, 1], ['maison1', 4.4, -5.8, 1], ['maison2', -8, -2.2, 1], ['maison2', 8, -2.8, 1], ['totem', 0, -4.2, 1.1]],
   },
   bois: {
@@ -97,7 +98,8 @@ const PLANS = {
     passages: [{ vers: 'prairie', x: 3.5, y: 40 }, { vers: 'crocs', x: 82, y: 76.5 }],
     hautes: [[36, 38, 3.8], [50, 55, 4.2], [70, 30, 4], [82, 48, 3.8], [108, 44, 3.8], [30, 22, 3.6], [64, 68, 4], [112, 30, 3.4]],
     geants: [[46, 66], [70, 12], [118, 54]], geant: 'champi1', kGeant: 2.1, troupeaux: [['mousseron', 44, 36], ['fougerin', 60, 58], ['mousseron', 82, 60], ['fougerin', 34, 14]],
-    boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3', 'champi1', 'champi2'], petits: ['rocher1', 'rocher2', 'souche', 'champi2', 'buisson1', 'champi3'], fruitiers: ['arbre2', 'arbre3'], buissons: ['champi3', 'champi3', 'buisson2'], nb: 250,
+    boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3', 'champi1', 'champi2'], petits: ['rocher1', 'rocher2', 'souche', 'champi2', 'buisson1', 'champi3'], fruitiers: ['arbre2', 'arbre3'], buissons: ['champi3', 'champi3', 'buisson2'], nb: 235, part: 0.6,
+    reliefs: [['racine', 38.6, 31.5, 1.15], ['racine', 44, 16, 1.1], ['racine', 66.4, 56.5, 1.15], ['racine', 82, 72.5, 1.2]],
     maisons: [['maison1', -4.8, -5.4, 1], ['maison1', 4.6, -5.8, 0.95], ['maison2', -8.2, -2, 1], ['maison2', 8.2, -2.6, 1], ['maison2', 0.2, -7.2, 0.9], ['totem', -1.6, -3.8, 1], ['totem', 10, 2, 1]],
   },
   crocs: {
@@ -107,22 +109,25 @@ const PLANS = {
     passages: [{ vers: 'prairie', x: 3.5, y: 50 }, { vers: 'bois', x: 86, y: 3.5 }, { vers: 'marais', x: 89.6, y: 76.5 }],
     hautes: [[36, 40, 3.6], [54, 57, 4], [72, 34, 3.8], [84, 60, 3.6], [102, 30, 3.6], [24, 30, 3.4], [48, 24, 3.4]],
     geants: [[56, 20], [44, 68], [116, 68]], geant: 'arbre3', kGeant: 1.9, troupeaux: [['bondille', 42, 36], ['trottelle', 62, 56], ['bondille', 86, 22], ['trottelle', 30, 34]],
-    boises: ['arbre1', 'arbre2', 'arbre2', 'arbre3', 'arbre3'], petits: ['rocher1', 'rocher2', 'rocher2', 'buisson2', 'buisson1', 'souche'], fruitiers: ['arbre3'], buissons: ['buisson1'], nb: 170,
-    maisons: [['maison1', -5, -6, 1], ['maison1', 5, -6.4, 1], ['maison1', 0.4, -8.4, 0.95], ['maison2', -9, -1.6, 1], ['totem', 9.4, -3.4, 1.1], ['racine', -0.4, -2.6, 1.1]], arches: [[57, 45.5], [79, 27]],
+    boises: ['arbre1', 'arbre2', 'arbre2', 'arbre3', 'arbre3'], petits: ['rocher1', 'rocher2', 'rocher2', 'buisson2', 'buisson1', 'souche'], fruitiers: ['arbre3'], buissons: ['buisson1'], nb: 96, part: 0.4,
+    reliefs: [['falaise', 10, 42.5, 1], ['falaise', 18.4, 41.6, 1.1], ['falaise', 57, 37, 1], ['falaise', 65, 38, 1.05], ['falaise', 84, 28.5, 1.05], ['falaise', 93, 27, 1.15], ['falaise', 107.6, 38, 1], ['falaise', 116.4, 38.6, 1.1], ['falaise', 35, 25.5, 1], ['falaise', 74, 23.5, 0.95], ['falaise', 98.6, 57, 0.95], ['falaise', 107.4, 58.4, 1.05], ['falaise', 27, 71, 1], ['falaise', 57.5, 74, 1.05], ['falaise', 72.6, 73, 0.95], ['falaise', 104, 73.5, 1.1], ['falaise', 121.6, 25.6, 1.1], ['falaise', 5.6, 24, 1.1], ['falaise', 12.6, 9.6, 1.1], ['falaise', 24.6, 7.4, 1], ['falaise', 47, 6.4, 1.1], ['falaise', 61, 6.8, 1], ['falaise', 70, 6, 1.1], ['falaise', 100, 7, 1.1], ['falaise', 110, 6.4, 1], ['falaise', 121, 9.4, 1.1]],
+    maisons: [['maison1', -5, -6, 1], ['maison1', 5, -6.4, 1], ['maison1', 0.4, -8.4, 0.95], ['maison2', -9, -1.6, 1], ['totem', 9.4, -3.4, 1.1], ['feu', -0.4, -2.6, 1.1]], arches: [[57, 45.5], [79, 27]],
   },
   marais: {
     village: { x: 96, y: 40, r: 9.5 }, carrefour: { x: 22, y: 44 }, taniere: { x: 30, y: 34 }, arrivee: { x: 18, y: 45 },
-    eaux: [{ x: 42, y: 24, a: 11, b: 5 }, { x: 62, y: 60, a: 13, b: 5.4 }, { x: 28, y: 66, a: 9, b: 4.4 }, { x: 80, y: 18, a: 10, b: 4.4 }, { x: 108, y: 64, a: 11, b: 5 }, { x: 120, y: 26, a: 6, b: 4 }, { x: 60, y: 36, a: 5, b: 2.4 }],
+    eaux: [{ x: 42, y: 24, a: 11, b: 5 }, { x: 62, y: 60, a: 13, b: 5.4 }, { x: 28, y: 66, a: 9, b: 4.4 }, { x: 80, y: 18, a: 10, b: 4.4 }, { x: 108, y: 64, a: 11, b: 5 }, { x: 120, y: 26, a: 6, b: 4 }, { x: 60, y: 36, a: 5, b: 2.4 },
+      { x: 51, y: 28, a: 9, b: 4.2 }, { x: 76, y: 63, a: 9, b: 4.2 }, { x: 12, y: 25, a: 8, b: 5 }, { x: 10, y: 61, a: 8, b: 5.4 }, { x: 62, y: 74.5, a: 13, b: 3.8 }, { x: 101, y: 74, a: 12, b: 4 }, { x: 60, y: 6, a: 15, b: 3.6 }, { x: 118, y: 12, a: 7.5, b: 5 }, { x: 121, y: 58, a: 7, b: 6 }, { x: 70, y: 21, a: 7, b: 4 }],
     chemins: [{ pts: [[0, 44], [8, 44], [22, 44], [42, 46], [62, 47], [80, 43], [96, 41]], w: 1.9 }, { pts: [[42, 46], [44, 58], [40, 74]], w: 1.4 }, { pts: [[80, 43], [92, 26], [104, 12], [105, 9], [105, 0]], w: 1.4 }],
     passages: [{ vers: 'prairie', x: 3.5, y: 44 }, { vers: 'crocs', x: 105, y: 3.5 }],
     hautes: [[34, 40, 3.8], [52, 50, 3.8], [72, 32, 4], [84, 56, 4], [108, 48, 3.6], [24, 24, 3.6], [44, 68, 3.6], [60, 14, 3.8]],
     geants: [[26, 14], [84, 70], [118, 46]], geant: 'arbre2', kGeant: 1.75, troupeaux: [['flaquin', 46, 38], ['nenuphon', 74, 50], ['flaquin', 92, 58], ['nenuphon', 56, 22]],
-    boises: ['arbre1', 'arbre2', 'arbre3', 'arbre2'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1', 'buisson2', 'roseaux'], fruitiers: ['arbre1', 'arbre2', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 180,
+    boises: ['arbre1', 'arbre2', 'arbre3', 'arbre2'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1', 'buisson2', 'roseaux'], fruitiers: ['arbre1', 'arbre2', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 120, part: 0.5,
     maisons: [['maison1', -5.6, -5.6, 1], ['maison1', 0, -6.6, 1], ['maison1', 5.6, -5.6, 1], ['maison2', -9, -1.6, 1], ['maison2', 9, -1.8, 1], ['totem', -2.8, -3.6, 1]],
   },
 };
 const SOLIDE = { geant: 1.2, arbre1: 0.55, arbre2: 0.55, arbre3: 0.5, maison1: 1.7, maison2: 1.2, totem: 0.4, rocher1: 1.1, rocher2: 0.7, souche: 0.6, champi1: 0.45, champi2: 0.4 };
-const SOLIDE_CROCS = { arbre1: 1.6, arbre2: 1.3, arbre3: 0.5, maison1: 1.6, maison2: 0.9, totem: 0.5, rocher1: 1.15, rocher2: 0.7, souche: 0.9, buisson1: 0.45, racine: 0.7 };
+const LARGES = { butte: [-2.9, -1, 1, 2.9], falaise: [-2.3, 0, 2.3], racine: [-1.7, 1.7] }; // ce qui barre la route sur toute sa largeur, ou seulement par ses deux pieds
+const SOLIDE_CROCS = { arbre1: 1.6, arbre2: 1.3, arbre3: 0.5, maison1: 1.6, maison2: 0.9, totem: 0.5, rocher1: 1.15, rocher2: 0.7, souche: 0.9, buisson1: 0.45, feu: 0.7 };
 
 const versSegment = (x, y, pts) => { let m = 99; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [p, q] = pts[i], k = borne(((x - a) * (p - a) + (y - b) * (q - b)) / ((p - a) ** 2 + (q - b) ** 2), 0, 1); m = Math.min(m, Math.hypot(x - a - k * (p - a), y - b - k * (q - b))); } return m; };
 
@@ -140,20 +145,25 @@ export function creerTerrain(region, graine) {
   };
   const pose = (t, x, y, k = 1, plus = {}) => { const e = { t, x, y, k, m: hasard() < 0.5 ? -1 : 1, ...plus }; T.decor.push(e); return e; };
   const loinDe = (x, y, d) => T.decor.every(q => Math.abs(q.x - x) > d || Math.hypot(q.x - x, q.y - y) > d + (q.gros ?? 0));
+  // Vu d'ici, un grand arbre au sud d'un chemin cacherait ceux qui y marchent
+  const masque = (x, y) => T.chemins.some(c => versSegment(x, y - 3.6, c.pts) < 2.9);
   const lieux = [C.village, C.carrefour, C.taniere, C.arrivee, C.arene, ...T.passages, ...T.passages.map(p => ({ x: p.ax, y: p.ay }))].filter(Boolean), calme = (x, y, d) => lieux.every(p => Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);
   const cache = (x, y) => lieux.some(p => Math.abs(x - p.x) < (p.r ?? 2.5) + 1.5 && y > p.y && y - p.y < (p.r ?? 2.5) + 5); // un arbre ici boucherait la vue
 
   for (const [t, dx, dy, k] of C.maisons) pose(t, C.village.x + dx, C.village.y + dy, k, { m: 1 });
   for (const [x, y] of C.arches ?? []) { pose('arche', x, y, 1, { m: 1, gros: 3 }); T.solides.push({ x: x - 2.7, y, r: 1 }, { x: x + 2.7, y, r: 1 }); }
+  for (const [t, x, y, k] of C.reliefs ?? []) { pose(t, x, y, k, { m: t === 'racine' || hasard() < 0.5 ? 1 : -1, gros: t === 'racine' ? 1 : 3.6 }); for (const dx of LARGES[t]) T.solides.push({ x: x + dx * k, y: y - (t === 'racine' ? 0.1 : 0.9 * k), r: { butte: 1.15, falaise: 1.45, racine: 0.4 }[t] * k }); }
+  // Au bout de chaque chemin : un écriteau, et déjà un peu du pays d'à côté
+  for (const q of T.passages) { const [ux, uy] = q.dx ? [0, 1] : [1, 0]; q.px = q.ax + ux * 2.6 - q.dx * 0.6; q.py = q.ay - uy * 2.4 - q.dy * 0.6; pose('ecriteau', q.px, q.py, 1, { m: q.dx > 0 ? -1 : 1 }); for (const [s, k] of [[-1, 1], [1, 0.72]]) pose(`seuil-${q.vers}`, q.x + ux * 4.6 * s, q.y + uy * 4.4 * s, k); }
   for (const [x, y] of C.geants) { const X = x + entre(-3, 3), Y = y + entre(-2, 2); T.arbres.push({ x: X, y: Y, geant: true, n: 8, max: 8, t: 0, r: 1.5, e: pose(C.geant, X, Y, C.kGeant, { gros: 4 }) }); T.hautes.push({ x: X - 6.5, y: Y + 2.5, r: 3 }); }
   // Bosquets, puis petites choses éparses
-  for (let i = 0, n = 0; i < 160 && n < C.nb * 0.55; i++) {
+  for (let i = 0, n = 0; i < 160 && n < C.nb * C.part; i++) {
     const cx = entre(4, L - 4), cy = entre(3, H - 3);
-    for (let j = 0; j < 6; j++) { const x = borne(cx + entre(-6, 6), 2, L - 2), y = borne(cy + entre(-4, 4), 1.5, H - 1.5); if (T.sol(x, y) === 'herbe' && calme(x, y, 1.6) && !cache(x, y) && loinDe(x, y, 2.7)) { const t = choix(C.boises), e = pose(t, x, y, 0.82 + hasard() * 0.42); n++; if (C.fruitiers.includes(t) && hasard() < 0.4) T.arbres.push({ x, y, geant: false, n: 3, max: 3, t: 0, r: 0.8, e }); } }
+    for (let j = 0; j < 6; j++) { const x = borne(cx + entre(-6, 6), 2, L - 2), y = borne(cy + entre(-4, 4), 1.5, H - 1.5); if (T.sol(x, y) === 'herbe' && calme(x, y, 1.6) && !cache(x, y) && !masque(x, y) && loinDe(x, y, 2.7)) { const t = choix(C.boises), e = pose(t, x, y, 0.82 + hasard() * 0.42); n++; if (C.fruitiers.includes(t) && hasard() < (region === 'bois' ? 0.45 : 0.75)) T.arbres.push({ x, y, geant: false, n: 3, max: 3, t: 0, r: 0.8, e }); } }
   }
-  for (let i = 0, n = 0; i < 900 && n < C.nb * 0.45; i++) { const x = entre(3, L - 3), y = entre(2, H - 2); if (T.sol(x, y) === 'herbe' && calme(x, y, 0.6) && loinDe(x, y, 1.9)) { pose(choix(C.petits), x, y, 0.8 + hasard() * 0.4); n++; } }
+  for (let i = 0, n = 0; i < 900 && n < C.nb * (1 - C.part); i++) { const x = entre(3, L - 3), y = entre(2, H - 2); if (T.sol(x, y) === 'herbe' && calme(x, y, 0.6) && loinDe(x, y, 1.9)) { pose(choix(C.petits), x, y, 0.8 + hasard() * 0.4); n++; } }
   for (let i = 0, n = 0; i < 700 && n < 34; i++) { const x = entre(14, L - 5), y = entre(4, H - 4); if (T.sol(x, y) === 'herbe' && calme(x, y, 1) && loinDe(x, y, 2.2) && T.buissons.every(b => Math.hypot(b.x - x, b.y - y) > 6.5)) { T.buissons.push({ x, y, r: 0.9, n: 5, max: 5, t: 0, e: pose(choix(C.buissons), x, y, 1.05) }); n++; } }
-  if (region === 'marais') for (const e of T.eaux) for (let i = 0; i < 12; i++) { const a = hasard() * 6.283, q = Math.sqrt(hasard()) * 0.82; pose(`nenu${1 + Math.floor(hasard() * 3)}`, e.x + Math.cos(a) * e.a * q, e.y + Math.sin(a) * e.b * q, 0.9 + hasard() * 0.4); }
+  if (region === 'marais') for (const e of T.eaux) for (let i = 0; i < Math.max(7, e.a * e.b * 0.23); i++) { const a = hasard() * 6.283, q = Math.sqrt(hasard()) * 0.82, x = e.x + Math.cos(a) * e.a * q, y = e.y + Math.sin(a) * e.b * q; if (x > 2 && x < L - 2 && y > 2 && y < H - 2 && T.decor.every(o => !o.plat || Math.hypot(o.x - x, (o.y - y) * 1.6) > 2)) pose(`nenu${1 + Math.floor(hasard() * 3)}`, x, y, 1 + hasard() * 0.45, { plat: true }); }
   if (region === 'marais') for (const [x, y] of [[54, 55.6], [101, 60]]) pose('racine', x, y, 1.1, { m: 1 });
   const S = region === 'crocs' ? SOLIDE_CROCS : SOLIDE;
   for (const a of [...T.arbres, ...T.buissons]) a.e.a = a; // le dessin sait combien de fruits il reste
@@ -161,8 +171,8 @@ export function creerTerrain(region, graine) {
   // Ce qui fait la règle de chaque région : lumières du bois, falaises des Crocs, eau et nénuphars du marais
   const R = { champi1: 3.2, champi2: 2.4, maison1: 4.5, maison2: 3.8, totem: 4.4 };
   T.lumieres = region === 'bois' ? T.decor.filter(e => R[e.t]).map(e => ({ x: e.x, y: e.y + 0.4, r: R[e.t] * e.k })) : [];
-  T.falaises = region === 'crocs' ? T.decor.filter(e => ['arbre1', 'arbre2', 'falaise'].includes(e.t)).map(e => ({ x: e.x, y: e.y, r: (e.t === 'falaise' ? 3 : 1.6) * e.k })) : null;
-  T.nage = region === 'marais'; T.feuilles = T.nage ? T.decor.filter(e => e.t.startsWith('nenu')).map(e => ({ x: e.x, y: e.y, r: 0.95 * e.k })) : null;
+  T.falaises = region === 'crocs' ? T.decor.filter(e => ['arche', 'falaise'].includes(e.t)).map(e => ({ x: e.x, y: e.y, r: 3 * e.k })) : null;
+  T.nage = region === 'marais'; T.feuilles = T.nage ? T.decor.filter(e => e.t.startsWith('nenu')).map(e => ({ x: e.x, y: e.y, r: 0.95 * e.k })) : null; // un nénuphar porte une bête
   T.decor.sort((a, b) => a.y - b.y);
   return T;
 }

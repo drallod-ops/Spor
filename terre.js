@@ -322,7 +322,7 @@ function affoler(m, b, o) {
 function vivre(m, b, dt) {
   for (const k of ['repos', 'fuite', 'tMal', 'tFrappe', 'tSalut', 'boude']) b[k] = Math.max(0, (b[k] ?? 0) - dt);
   b.bouche = Math.max(0, b.bouche - dt * 3); b.geste = b.raconte > 0 ? 'psst' : null;
-  if (b === m.prise?.b) return;
+  if (b.fini || b === m.prise?.b) return;
   if (b.ko > 0) { stop(m, b, dt); if ((b.ko -= dt) <= 0) { b.ko = 0; b.pv = b.pvMax; emouvoir(b, 'triste', 'larme', 2); b.menace = m.joueur; b.fuite = 2.5; } return; }
   if (b.allie) { vivreAllie(m, b, dt); return; }
   if (b.galop) { galoper(m, b, dt); return; }
@@ -598,7 +598,7 @@ function pasPrise(m, dt, e) {
     evt(m, 'ejecte', { x: j.x, y: j.y, b, mal: !!b.n.cornu });
   }
 }
-function capturer(m, b) { b.galop = null;
+function capturer(m, b) {
   if (m.partie.terre.peuples[b.espece].pop <= 1) { m.choix = { type: 'dernier', b, options: ['relacher', 'croquer'] }; stop(m, b, 1); evt(m, 'choix', m.choix); } else abattre(m, b);
 }
 

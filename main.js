@@ -293,10 +293,10 @@ function conseils() {
 }
 
 // ───────────── Affichage du monde ─────────────
-function coeurs(reste, max) {
+function coeurs(reste, total) {
   const pv = Math.max(0, Math.ceil(reste));
-  $('coeurs').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < pv ? 'p' : ''}"></i>`).join('');
-  $('coeurs').setAttribute('aria-label', `${pv} cœurs sur ${max}`);
+  $('coeurs').style.setProperty('--n', Math.max(1, total - 1)); $('coeurs').innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < pv ? 'p' : ''}"></i>`).join('');
+  $('coeurs').setAttribute('aria-label', `${pv} cœurs sur ${total}`);
 }
 let hudVu = '', rayonBruit = 0, etaitCachee = false;
 function hud() {

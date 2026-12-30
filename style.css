@@ -47,8 +47,9 @@ input:not([type=file]) { font: inherit; font-size: 18px; color: inherit; width: 
 #hud { position: absolute; inset: 0; pointer-events: none; }
 #hud button { pointer-events: auto; }
 #hautgauche { position: absolute; left: var(--g); top: var(--h); color: #fff; }
-#coeurs { display: flex; gap: 1px; }
-#coeurs i { width: 25px; height: 23px; background: var(--vide) center / contain no-repeat; }
+#coeurs { display: flex; }
+#coeurs i + i { margin-left: min(1px, calc((50vw - min(19vw, 165px) - 33px - var(--g)) / var(--n) - 25px)); } /* beaucoup de cœurs : ils se chevauchent plutôt que de passer sous la jauge */
+#coeurs i { width: 25px; flex: none; height: 23px; background: var(--vide) center / contain no-repeat; }
 #coeurs i.p { background-image: var(--coeur); }
 #reserve { display: flex; align-items: center; gap: 8px; margin-top: 5px; height: 32px; }
 #adn { display: inline-flex; align-items: center; gap: 5px; font-size: 21px; font-weight: 900; text-shadow: 0 0 3px var(--encre), 0 2px 3px var(--encre), 0 0 8px rgba(24, 22, 66, .6); }
@@ -96,7 +97,7 @@ body[data-phase="2"] #b-bond::after { content: "▼ Tapi"; bottom: 17px; }
 @keyframes surgir { from { scale: .5; opacity: 0; } }
 
 /* Face-à-face : la carte de l'autre */
-#duel { position: absolute; right: var(--d); top: var(--h); width: 206px; padding: 7px 12px 9px 10px; border-radius: 18px; background: rgba(255, 246, 227, .96); box-shadow: var(--trait); display: grid; gap: 5px; }
+#duel { position: absolute; right: var(--d); top: var(--h); width: 206px; padding: 7px 12px 9px 10px; border-radius: 18px; background: rgba(255, 246, 227, .96); box-shadow: var(--trait); display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
 #duel > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.05; font-size: 15px; font-weight: 900; }
 #duel-nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #duel-etat { display: flex; gap: 3px; flex: none; }
@@ -140,7 +141,7 @@ body[data-duel] #contexte { right: var(--d); }
 body:not([data-etat=jeu]) #annonce { display: none; }
 body[data-phase="2"] #annonce { top: auto; bottom: calc(var(--b) + 2px); left: calc(50% - 56px); max-width: min(340px, 40vw); font-size: 15px; } /* en bas : l'action se passe au-dessus */
 body[data-phase="2"] #annonce.fete { font-size: 18px; }
-body[data-phase="2"][data-duel] #annonce { top: calc(var(--h) + 1px); bottom: auto; max-width: min(310px, 37vw); }
+body[data-phase="2"][data-duel] #annonce { top: calc(var(--h) + 1px); bottom: auto; left: calc(50% - 38px); max-width: min(310px, 37vw); }
 body[data-phase="2"] #b-chant { left: auto; right: var(--d); bottom: calc(var(--b) + 122px); translate: none; padding: 8px 16px; font-size: 17px; }
 
 /* ───── Panneaux de la terre ferme ───── */

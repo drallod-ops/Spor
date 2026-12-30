@@ -4,6 +4,7 @@ import * as T from './terre.js';
 import * as D from './dessin.js';
 import { creerMer } from './mer.js';
 import { ecranTerre } from './main-terre.js';
+import { PORTEE, manette } from './manette.js';
 import * as Son from './son.js';
 
 const $ = id => document.getElementById(id);
@@ -49,19 +50,22 @@ $('fichier').onchange = async e => {
 // ───────────── Écrans ─────────────
 function aller(e) {
   etat = e; document.body.dataset.etat = e; document.body.dataset.phase = partie?.phase ?? 1;
-  joy = null; touches.clear(); terre.lacherTout();
+  lacherTout();
   if (e === 'titre') { $('b-continuer').hidden = !S.valider(lire(CLE)); delete document.body.dataset.duel; }
 }
 const clic = (id, f) => { $(id).onclick = () => { Son.reveiller(); Son.jouer('clic'); f(); }; };
-// Pas de « click » sur téléphone tant qu'un autre doigt touche l'écran : ces boutons réagissent donc au doigt lui-même.
-const clicDoigt = (id, f) => {
-  clic(id, f);
-  $(id).addEventListener('touchend', e => {
-    const d = e.changedTouches[0];
-    e.preventDefault(); // évite un second déclenchement par « click »
-    if ($(id).contains(document.elementFromPoint(d.clientX, d.clientY))) $(id).onclick();
-  });
-};
+// L'iPhone n'envoie aucun « click » tant qu'un autre contact touche l'écran (pouce resté posé, main sur le bord) : tous les boutons répondent donc au doigt lui-même.
+let pose = 0, defile = { t: -100 };
+addEventListener('touchstart', () => { pose = performance.now(); }, { capture: true, passive: true });
+for (const ev of ['scroll', 'pointercancel']) addEventListener(ev, e => { defile = { t: performance.now(), e: e.target }; }, true);
+addEventListener('touchend', e => {
+  const b = e.target.closest?.('button'); if (!b) return;
+  if (e.cancelable) e.preventDefault(); // évite un second déclenchement par « click »
+  if (b.disabled || (pose - defile.t < 100 && defile.e.contains(e.target))) return; // ce doigt faisait défiler la liste, ou l'arrêtait
+  if (!Array.from(e.changedTouches).some(d => b.contains(document.elementFromPoint(d.clientX, d.clientY)))) return; // parti ailleurs avant de se lever
+  $('nom').blur(); // referme le clavier, comme le ferait un « click »
+  b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // detail 1 : un doigt, pas le clavier
+}, { passive: false });
 
 const NOMS = ['Blobi', 'Moumou', 'Pipou', 'Gluglu', 'Zouzou', 'Patapouf', 'Bouboule', 'Chamalo', 'Tiboudou', 'Glagla', 'Pistache', 'Nougat', 'Ploufi', 'Mirabelle', 'Zéphyrin', 'Bidule'];
 const nomAuHasard = () => { $('nom').value = NOMS[Math.random() * NOMS.length | 0]; };
@@ -100,14 +104,14 @@ clic('b-essai', () => {
 function debarquer() { const corps = structuredClone(partie.corps), tombe = T.debarquer(partie); sauver(); entrer({ corps, tombe }); }
 clic('b-continuer', () => { partie = S.valider(lire(CLE)); partie ? entrer() : aller('titre'); });
 clic('b-importer', () => $('fichier').click());
-clicDoigt('b-pause', () => { sauver(); aller('pause'); });
-clicDoigt('b-reprendre', () => aller('jeu'));
-for (const id of ['b-clan', 'b-objectif']) clicDoigt(id, () => terre.P.carnet());
-clicDoigt('b-carte', () => terre.P.carte());
+clic('b-pause', () => { sauver(); aller('pause'); });
+clic('b-reprendre', () => aller('jeu'));
+for (const id of ['b-clan', 'b-objectif']) clic(id, () => terre.P.carnet());
+clic('b-carte', () => terre.P.carte());
 clic('b-exporter', exporter);
 clic('b-exporter2', exporter);
 clic('b-quitter', () => { sauver(); partie = monde = null; aller('titre'); });
-clicDoigt('b-renaitre', () => { regles().renaitre(monde); hudVu = ''; particules = []; sauver(); if (surTerre()) terre.reprendre(); else recadrer(); aller('jeu'); });
+clic('b-renaitre', () => { regles().renaitre(monde); hudVu = ''; particules = []; sauver(); if (surTerre()) terre.reprendre(); else recadrer(); aller('jeu'); });
 clic('b-suite', () => ouvrirEditeur());
 $('b-chant').addEventListener('pointerdown', () => { Son.reveiller(); chantVoulu = 0.2; });
 $('b-chant').onclick = () => { chantVoulu = 0.2; }; // clavier et lecteurs d’écran
@@ -160,27 +164,29 @@ function defiler() {
 }
 
 // ───────────── Commandes ─────────────
-let joy = null, bondVoulu = 0, zapVoulu = 0, chantVoulu = 0;
-const touches = new Set();
+let bondVoulu = 0, zapVoulu = 0, chantVoulu = 0;
+const joy = manette(), touches = new Set();
 const DIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
+/** Plus aucun doigt ni aucune touche. */
+function lacherTout() { if (ed.prise || ed.carte) edLache(true); joy.vider(); touches.clear(); terre.lacherTout(); }
+const auBord = x => x < marges.x + 12; // la main qui tient le téléphone frôle la marge de l'écran, où il n'y a rien à toucher
 toile.addEventListener('pointerdown', e => {
-  Son.reveiller();
-  if (etat === 'editeur') return edAppui(e);
+  Son.reveiller(); const bord = auBord(e.clientX);
+  if (etat === 'editeur') { if (!bord && !auBord(L - e.clientX)) edAppui(e); return; }
   if (etat !== 'jeu') return;
-  if (surTerre()) { if (terre.appui(e)) return; } else if (e.clientX > L * 0.55) { bondVoulu = 0.2; return; }
-  if (!joy) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
+  if (surTerre()) { if (!bord && terre.appui(e)) return; } else if (e.clientX > L * 0.55) { bondVoulu = 0.2; return; }
+  joy.poser(e.pointerId, e.clientX, e.clientY, bord);
 });
 addEventListener('pointermove', e => {
-  if (ed.prise || ed.carte) return edBouge(e);
-  if (etat === 'jeu' && surTerre() && terre.bouge(e)) return;
-  // Pouce resté posé pendant un écran (mort, pause) : il reprend la main sans devoir se relever
-  if (!joy && etat === 'jeu' && e.pointerType === 'touch' && e.target === toile && e.clientX <= L * 0.5) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
-  if (joy?.id !== e.pointerId) return;
-  const R = 52, dx = e.clientX - joy.x0, dy = e.clientY - joy.y0, d = Math.hypot(dx, dy);
-  if (d > R) { joy.x0 += dx * (1 - R / d); joy.y0 += dy * (1 - R / d); } // le manche suit le pouce
-  joy.x = dx / Math.max(R, d); joy.y = dy / Math.max(R, d);
+  if (edTient(e)) return edBouge(e);
+  if (etat !== 'jeu' || (surTerre() && terre.bouge(e))) return;
+  // Pouce resté posé pendant un écran (mort, pause) : il reprend la main en glissant, sans devoir se relever
+  if (!joy.tient && !joy.connait(e.pointerId) && e.pointerType === 'touch' && e.target === toile && e.clientX <= L * 0.5) joy.poser(e.pointerId, e.clientX, e.clientY, true);
+  joy.glisser(e.pointerId, e.clientX, e.clientY);
 });
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (ed.prise || ed.carte) edLache(ev === 'pointercancel'); if (surTerre() && monde) terre.lache(e, ev === 'pointercancel'); if (joy?.id === e.pointerId) joy = null; });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (edTient(e)) edLache(ev === 'pointercancel'); if (surTerre() && monde) terre.lache(e, ev === 'pointercancel'); joy.lever(e.pointerId); });
+// Fin de toucher dont le jeu n'a pas été prévenu : dès qu'aucun doigt n'est posé, plus rien n'est tenu
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { const n = pose; if (!e.touches.length) setTimeout(() => { if (pose === n) lacherTout(); }); }, true);
 $('b-bond').addEventListener('pointerdown', e => { Son.reveiller(); if (surTerre()) terre.appui(e, true); else bondVoulu = 0.2; });
 $('b-bond').onclick = e => { if (!e.detail) bondVoulu = 0.2; }; // clavier et lecteurs d’écran
 $('b-zap').addEventListener('pointerdown', () => { Son.reveiller(); zapVoulu = 0.2; });
@@ -196,13 +202,13 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') zapVoulu = 0.2;
 });
 addEventListener('keyup', e => { touches.delete(e.code); if (surTerre() && monde) terre.touche(e, false, DIR[e.code]); });
-addEventListener('blur', () => { touches.clear(); terre.lacherTout(); });
+addEventListener('blur', lacherTout);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sauver(); Son.endormir(); if (etat === 'jeu') aller('pause'); } });
 addEventListener('pagehide', sauver);
 for (const ev of ['gesturestart', 'contextmenu', 'dblclick']) addEventListener(ev, e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 
 function entree() {
-  let x = joy?.x ?? 0, y = joy?.y ?? 0;
+  let x = joy.tient?.x ?? 0, y = joy.tient?.y ?? 0;
   for (const k of touches) { x += DIR[k][0]; y += DIR[k][1]; }
   return { x, y, bond: bondVoulu > 0, zap: zapVoulu > 0, chant: chantVoulu > 0 };
 }
@@ -233,7 +239,7 @@ const REACTIONS = {
     for (const k of [0.45, 0.75, 1.1]) particules.push({ x: e.x, y: e.y, vx: 0, vy: 0, onde: 11 * monde.U * k, coul: '#ffb3d1', t: 1.1 });
     conseil('chant', 'Quelqu’un a répondu ! Suis le cœur. Attention, les chasseurs aussi ont entendu.');
   },
-  danse(e) { Son.jouer('danse'); expression = ['content', 3]; joy = null; },
+  danse(e) { Son.jouer('danse'); expression = ['content', 3]; joy.vider(); },
   ponte() { ouvrirEditeur(); },
   parti() { annoncer('Ton partenaire s’est lassé d’attendre. Chante encore !'); },
   releve(e) {
@@ -404,9 +410,9 @@ function dessinerParticules(U) {
   c.globalAlpha = 1;
 }
 function dessinerManche() {
-  if (!joy) return;
-  c.globalAlpha = 0.28; c.fillStyle = '#fff'; c.beginPath(); c.arc(joy.x0, joy.y0, 52, 0, 7); c.fill();
-  c.globalAlpha = 0.7; c.beginPath(); c.arc(joy.x0 + joy.x * 52, joy.y0 + joy.y * 52, 24, 0, 7); c.fill(); c.globalAlpha = 1;
+  const q = joy.tient; if (!q) return;
+  c.globalAlpha = 0.28; c.fillStyle = '#fff'; c.beginPath(); c.arc(q.x0, q.y0, PORTEE, 0, 7); c.fill();
+  c.globalAlpha = 0.7; c.beginPath(); c.arc(q.x0 + q.x * PORTEE, q.y0 + q.y * PORTEE, 24, 0, 7); c.fill(); c.globalAlpha = 1;
 }
 
 function coeur(x, y, r) {
@@ -519,7 +525,7 @@ function cartePiece(id, q) {
   const cout = S.prix(partie, id), { non } = S.acheter({ ...partie, corps: structuredClone(partie.corps) }, { id }, ed.choisie), prix = document.createElement('small'); // achat pour de faux : est-ce possible ?
   prix.innerHTML = non === 'deja' ? 'en place' : cout ? `<i class="helice"></i> ${cout}` : 'gratuit'; b.append(k, q.nom, prix);
   if (non === 'deja') b.setAttribute('aria-pressed', true); else if (non) b.classList.add('cher');
-  b.onpointerdown = e => { ed.carte = { id, x: e.clientX, y: e.clientY }; };
+  b.onpointerdown = e => edPrendre(e, { id, x: e.clientX, y: e.clientY });
   b.onclick = () => { if (ed.glisse) { ed.glisse = false; return; } if (ajouter(id)) { Son.jouer('pose'); majEditeur(); } };
   return b;
 }
@@ -554,7 +560,10 @@ const poignees = s => (surTerre() ? SUR_TERRE.map(([k, dx, dy], i) => { const q 
 })));
 
 const reperes = s => (surTerre() ? s.pieces.slice(0, partie.corps.pieces.length) : D.reperes(partie.corps, s.x, s.y, s.r, HAUT));
+/** Un seul doigt à la fois tient une carte ou une pièce : le dernier posé. Les autres contacts ne la font pas bouger. */
+const edPrendre = (e, carte) => Object.assign(ed, { doigt: e.pointerId, prise: null, carte }), edTient = e => (ed.prise || ed.carte) && ed.doigt === e.pointerId;
 function edAppui(e) {
+  edPrendre(e, null);
   const s = scene(), proche = (l, max) => l.map(q => ({ ...q, d: Math.hypot(q.x - e.clientX, q.y - e.clientY) })).filter(q => q.d < max).sort((a, b) => a.d - b.d)[0];
   if (ed.onglet === 'forme') { const q = proche(poignees(s), 40); if (q) ed.prise = { poignee: q.i, cx: q.cx, cy: q.cy, f: partie.corps.forme[q.i], d: Math.max(8, Math.hypot(e.clientX - q.cx, e.clientY - q.cy)) }; return; }
   const q = proche(reperes(s), Math.max(28, s.r * 0.45));
@@ -628,7 +637,7 @@ function ecranFin() {
 const terre = ecranTerre({
   $, c, toile, marges, insec, aller, sauver, exporter, annoncer, taire, conseil, coeurs, ouvrirEditeur, ecranMort, montrerChant,
   get monde() { return monde; }, set monde(m) { monde = m; }, get partie() { return partie; }, get t() { return t; },
-  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, get nettete() { return nettete; }, sansJoy: () => { joy = null; }, arriver: ecranFin,
+  expression: () => expression?.[0] ?? null, humeur: (h, s) => { expression = [h, s]; }, bondir: () => { bondVoulu = 0.2; }, get nettete() { return nettete; }, sansJoy: joy.vider, arriver: ecranFin,
   impossible: () => { alert('Ce téléphone ne sait pas afficher la terre ferme. Essaie avec un navigateur plus récent : ta partie est gardée.'); monde = null; aller('titre'); },
 });
 

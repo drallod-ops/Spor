@@ -27,7 +27,7 @@ Règles, sans affichage :
 - `terre.js` : la terre ferme ; `social.js` : confiance, crainte, rumeurs ; `duel.js` : face-à-face ; `regions.js` : les quatre cartes ; `especes.js` : les habitants
 
 Écrans et commandes :
-- `main.js` : écrans, cellule, éditeur ; `main-terre.js` : terre ferme ; `face.js` : face-à-face
+- `main.js` : écrans, cellule, éditeur ; `manette.js` : quel doigt dirige ; `main-terre.js` : terre ferme ; `face.js` : face-à-face
 - `reactions.js` : ce que le jeu montre quand il se passe quelque chose ; `panneaux.js` : carnet, carte, conversations ; `son.js` : bruitages, voix et musique
 
 Dessin :

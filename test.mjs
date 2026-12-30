@@ -1,9 +1,24 @@
 // node test.mjs — vérifie les règles et fait jouer un petit robot jusqu'au bout.
 import assert from 'node:assert/strict';
 import * as S from './sim.js';
+import { manette } from './manette.js';
 
 const hasard = g => () => ((g = (g * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Manette : aucun contact ne la confisque
+{
+  const j = manette(); j.poser(1, 100, 200); j.glisser(1, 152, 200); assert.equal(j.tient.x, 1);
+  j.poser(2, 300, 200); j.glisser(2, 304, 200); j.lever(2); assert.equal(j.tient.id, 1, 'un simple toucher ailleurs ne la vole pas');
+  j.poser(3, 150, 200); j.glisser(3, 130, 200); assert.ok(j.tient.id === 3 && j.tient.x < 0, 'le départ du doigt 1 n’a jamais été annoncé : le nouveau doigt dirige');
+  j.lever(3); assert.equal(j.tient, null, 'et tout s’arrête quand il se lève');
+}
+{
+  const j = manette(); j.poser(9, 10, 300, true); j.glisser(9, 14, 303); assert.equal(j.tient, null, 'la main posée au bord ne dirige pas');
+  j.poser(1, 150, 200); j.glisser(1, 202, 200); j.glisser(9, 45, 300); assert.ok(j.tient.id === 1 && j.tient.x === 1, 'et ne vole pas la manette');
+  j.poser(8, 90, 330); j.glisser(8, 104, 330); assert.equal(j.tient.id, 8); j.glisser(1, 204, 200); assert.equal(j.tient.id, 8, 'pas de va-et-vient au moindre tremblement');
+  j.glisser(1, 216, 200); assert.ok(j.tient.id === 1 && j.tient.x === 1, 'le pouce la reprend en glissant');
+}
 
 // Sauvegarde : aller-retour, et fichier trafiqué
 const p0 = S.nouvellePartie('Test', 'algues');

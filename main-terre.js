@@ -346,7 +346,7 @@ export function ecranTerre(o) {
     if (m.choix || m.danse || m.dodo) return true;
     if (!surBond && e.clientX < L * 0.5) { Object.assign(appel, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t }); return false; }
     if (!surBond && toucher(m, e.clientX, e.clientY)) return true;
-    if (pouce.id === null) Object.assign(pouce, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, dy: 0, fait: null }); return true;
+    Object.assign(pouce, { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: o.t, dy: 0, fait: null }); return true; // ici aussi, le dernier doigt posé prend la main
   }
   /** Un doigt glisse. Renvoie vrai s'il est déjà pris par la terre ferme. */
   function bouge(e) {

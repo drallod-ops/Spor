@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as S from './sim.js';
 import * as T from './terre.js';
 import { creerTerrain, NATURE, ORDRE, REGIONS } from './regions.js';
-import { nouveauJour } from './social.js';
+import { ligue, nouveauJour, rancune } from './social.js';
 import { ameliorer, robot } from './robot.mjs';
 
 const hasard = g => { g = g * 7919 + 13; return () => ((g = (g * 48271) % 2147483647) / 2147483647); };
@@ -11,7 +11,7 @@ const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), rien = { x: 0, y: 0 }, dt 
 function nouvelle(regime, social, g = 5, ...ids) {
   const p = S.nouvellePartie('Test', regime, social); p.niveau = 5; p.pret = p.fini = true;
   T.debarquer(p, hasard(g)); for (const id of ids) p.corps.pieces.push(S.P2(id));
-  const m = T.creerMonde(p, hasard(g)); m.joueur.protege = 0; m.tSituation = 1e9; T.gerer(m); return { p, m, j: m.joueur };
+  const m = T.creerMonde(p, hasard(g)); m.joueur.protege = 0; m.tSituation = m.tZone = 1e9; T.gerer(m); return { p, m, j: m.joueur };
 }
 /** Laisse passer le temps ; jouer(m) = ce que fait le doigt. Renvoie tout ce qui s'est passé. */
 function attendre(m, s, jouer = () => rien, fin = () => false) { const vus = []; for (let t = 0; t < s && !fin(vus); t += dt) { T.pas(m, dt, jouer(m, dt)); vus.push(...T.gerer(m)); } return vus; }
@@ -42,7 +42,7 @@ for (const r of ORDRE) for (let g = 1; g <= 12; g++) { const C = creerTerrain(r,
 // Face-à-face avec un rôdeur : bien jouer se voit, mal jouer se paie, et sans arme on ne blesse personne
 for (const [adresse, arme] of [[1, true], [1, false], [0, false]]) {
   const { m, j, p } = nouvelle('algues', 'solo', 5, ...(arme ? ['cornes'] : [])), b = m.betes.find(b => b.role === 'chasseur'), pv = b.pv;
-  m.betes = [b]; m.commere = null; p.terre.dettes = []; placer(b, j, 2.4); b.cible = j; b.mode = 'chasse'; b.tPense = 9; p.adn = 40;
+  m.betes = [b]; m.commere = null; p.terre.dettes = []; placer(b, j, 2.4); b.cible = j; b.mode = 'chasse'; b.tPense = 9; m.tCri = 9; p.adn = 40;
   const vus = attendre(m, 90, robot('dur', adresse, hasard(3)), v => v.some(e => e.t === 'issue') && !m.duel), issue = vus.find(e => e.t === 'issue')?.issue;
   assert.equal(T.arme(m), arme); assert.ok(issue, 'un face-à-face finit toujours');
   if (adresse) { assert.equal(j.pv, j.pvMax, 'tout esquivé'); if (!arme) { assert.equal(b.pv, pv, 'sans arme, pas une égratignure'); assert.ok(!vus.some(e => e.t === 'gagne')); } } else { assert.equal(issue, 'perdu'); assert.ok(m.mort && p.adn === 0); }
@@ -61,6 +61,44 @@ for (const cas of ['personne', 'temoin', 'silence']) {
   placer(b, { x: 62, y: 40 }); if (cas !== 'personne') placer(t, b, 5); m.betes = [b, t]; m.commere = m.chef = null; b.fini = true;
   assert.equal(!!T.acte(m, 'croquer', b), cas !== 'personne'); if (cas === 'silence') t.nouvelle = null;
   placer(m.joueur, { x: 10, y: 70 }); attendre(m, 40); assert.equal(P.c < avant - 15, cas === 'temoin', cas);
+}
+// Tabasser puis épargner n'efface rien : il t'en veut, une excuse par jour n'enlève qu'un cran, et le chef attend
+{
+  const { m, p, j } = nouvelle('viande', 'solo', 21, 'cornes'), P = p.terre.peuples.toupi, b = m.betes.find(b => b.role === 'clan'), avant = P.c; m.betes = [b]; m.commere = m.chef = null; placer(b, { x: 60, y: 40 }); placer(j, b, -3); j.pvMax = j.pv = 99;
+  attendre(m, 60, (r => (q, t) => (q.choix ? { ...rien, choix: 'epargner' } : q.duel ? r(q, t) : { ...rien, action: P.rancunes.length ? null : 'aborder' }))(robot('brute', 1, hasard(2))), () => P.rancunes.length && !m.duel && !m.choix);
+  assert.equal(rancune(P, b.nom).g, 3); placer(j, { x: 12, y: 70 }); attendre(m, 30); assert.ok(!b.ami && P.c < avant - 10 && b.c < 0, 'l’épargner ne le rend pas ami'); assert.ok(!p.terre.dettes.length, 'et il ne te doit rien'); P.c = 99; P.amis = ['a', 'b', 'c']; assert.equal(T.chefPret(m), null, 'le chef n’oublie pas non plus');
+  const excuses = () => { Object.assign(b, { fuite: 0, repos: 0, boude: 0 }); placer(j, b, -3); return attendre(m, 90, (r => (q, t) => (q.duel ? r(q, t) : { ...rien, vise: b, action: 'aborder' }))(robot('ami', 1, hasard(3))), v => v.some(e => e.t === 'excuse' || e.t === 'refuse') && !m.duel); };
+  assert.ok(excuses().some(e => e.t === 'excuse')); assert.equal(rancune(P, b.nom).g, 2); assert.ok(excuses().some(e => e.t === 'refuse'), 'une seule excuse par jour'); nouveauJour(p.terre, hasard(1)); assert.ok(excuses().some(e => e.t === 'excuse' && e.reste === 1)); nouveauJour(p.terre, hasard(1)); assert.equal(rancune(P, b.nom), null, 'une petite rancune passe avec la nuit');
+}
+// On ne touche pas au chef sans passer par ses gardes, et le village entier s'en mêle
+{
+  const { m, p, j } = nouvelle('viande', 'solo', 22, 'cornes'), P = p.terre.peuples.toupi, c = m.chef; m.betes = m.betes.filter(b => b.role === 'clan' && !b.visite || b === c); for (const b of m.betes) if (b !== c && d(b, c) < 5) b.x += 7; placer(j, c, -2.4);
+  attendre(m, 2, () => ({ x: 1, y: 0, bond: true }), () => m.duel); assert.equal(m.duel.b.role, 'clan', 'un garde s’interpose'); assert.equal(m.duel.file.at(-1), c, 'le chef en dernier'); assert.ok(m.duel.file.length >= 4 && m.alarme && P.garde === 1);
+  const vaincu = m.duel.b; vaincu.pv = 0.1; const vus = attendre(m, 20, () => ({ ...rien, geste: Math.floor(m.t * 4) % 2 ? { x: 1, y: 0 } : null }), v => v.some(e => e.t === 'relais')); assert.ok(vus.some(e => e.t === 'relais')); assert.ok(m.duel && m.duel.b !== vaincu && vaincu.ko, 'le suivant prend sa place');
+}
+// À pied d'une région à l'autre : on arrive par le chemin d'où l'on vient, blessé si on l'était, et on retrouve sa tanière
+{
+  const { m, p, j } = nouvelle('algues', 'solo', 23), T0 = p.terre, porte = m.terrain.passages.find(q => q.vers === 'bois'); m.betes = []; m.commere = m.chef = null; T0.taniere = { x: 30, y: 30 }; j.pv = 3; placer(j, porte, porte.dx * 4, porte.dy * 4);
+  const vus = attendre(m, 3, () => ({ x: -porte.dx, y: -porte.dy }), v => v.some(e => e.t === 'passage')); assert.equal(vus.at(-1).vers, 'bois'); T.traverser(p, 'bois'); const m2 = T.creerMonde(p, hasard(4)), retour = m2.terrain.passages.find(q => q.vers === 'prairie');
+  assert.equal(T0.jour, 1, 'aucune nuit ne passe'); assert.equal(m2.joueur.pv, 3); assert.ok(d(m2.joueur, retour) < 5.5); T.traverser(p, 'prairie'); assert.deepEqual(T0.taniere, { x: 30, y: 30 }); assert.equal(T0.region, 'prairie');
+}
+// Deux peuples amis poussés à bout se liguent et envoient trois costauds ; se faire pardonner d'un seul suffit à défaire la ligue
+{
+  const { p } = nouvelle('viande', 'solo', 24), Q = p.terre.peuples; assert.deepEqual(ligue(p.terre), []); for (const r of ORDRE) Q[REGIONS[r].clan].c = -50; const l = ligue(p.terre); assert.ok(l.length >= 2); p.terre.ligue = l; const m = T.creerMonde(p, hasard(2)); m.tSituation = m.tZone = 1e9; m.joueur.protege = 99; placer(m.joueur, { x: 60, y: 60 });
+  assert.ok(attendre(m, 60, () => rien, v => v.some(e => e.t === 'traque')).some(e => e.t === 'traque')); assert.equal(m.betes.filter(b => b.ligue).length, 3); assert.equal(p.terre.poursuite, p.terre.jour); for (const e of l.slice(1)) Q[e].c = 0; assert.deepEqual(ligue(p.terre), []);
+}
+// Une dispute entre voisins : prendre parti plaît à l'un, fâche l'autre
+{
+  const { m, p, j } = nouvelle('algues', 'solo', 25), [b, o] = m.betes.filter(b => b.role === 'clan' && !b.visite); o.espece = 'grognac'; o.visite = true; o.porte = m.terrain.passages[0]; b.dispute = o; o.dispute = b; m.situation = { type: 'dispute', b, autre: o, t: 0, max: 70 }; placer(o, b, 2.4); placer(j, b, 0, 2.4); const [c, k] = [b.c, o.c];
+  T.pas(m, dt, { ...rien, action: 'camp' }); assert.ok(b.c > c + 15 && o.c < k - 15 && !m.situation && o.depart);
+}
+// Chaque région a sa règle
+{
+  let m, j, vus; for (const ecart of [0, 9]) { ({ m, j } = nouvelle('algues', 'solo', 26)); m.betes = []; m.commere = m.chef = null; m.tPeuple = 1e9; placer(j, { x: 60, y: 40 }); m.tZone = 0; vus = attendre(m, 0.2); assert.ok(vus.some(e => e.t === 'gronde'), 'la terre gronde d’abord'); const pv = j.pv; j.y = m.cavalcade.y + ecart; attendre(m, 9); assert.equal(j.pv < pv, !ecart, ecart ? 'on s’écarte à temps' : 'resté dans la cavalcade'); }
+  const aller = r => { const n = nouvelle('algues', 'solo', 26); T.traverser(n.p, r); const m = T.creerMonde(n.p, hasard(3)); m.tSituation = m.tZone = 1e9; m.joueur.protege = 0; m.betes = m.betes.filter(b => b.role === 'chasseur').slice(0, 1); m.commere = m.chef = m.visiteur = null; m.tPeuple = 1e9; return m; };
+  m = aller('bois'); j = m.joueur; const f = m.terrain.lumieres[0], chat = m.betes[0]; for (const [o, vu] of [[f, false], [{ x: 60, y: 9 }, true]]) { if (vu) m.terrain.lumieres = []; placer(j, o); m.terrain.hautes = []; placer(chat, j, 5); Object.assign(chat, { cible: null, repos: 0, tPense: 0, flair: 0 }); T.pas(m, dt, rien); assert.equal(chat.cible === j, vu, vu ? 'dans le noir, il attaque' : 'la lumière protège'); }
+  m = aller('crocs'); j = m.joueur; const g = m.terrain.falaises[0]; placer(j, g, 0, 4); m.betes[0].pv = 5; placer(m.betes[0], j, 3, 1); vus = attendre(m, 3, () => ({ ...rien, cri: true })); assert.ok(vus.some(e => e.t === 'eboulis') && vus.some(e => e.t === 'pietine'), 'un cri fait tomber les pierres sur l’ennemi');
+  m = aller('marais'); j = m.joueur; m.betes = []; const e = m.terrain.eaux[0]; placer(j, e); m.terrain.feuilles = []; attendre(m, 1, () => ({ x: 1, y: 0 })); assert.ok(j.eau && Math.hypot(j.vx, j.vy) < 3.5, 'on nage, lentement'); m.terrain.feuilles = [{ x: j.x, y: j.y, r: 3 }]; T.pas(m, dt, rien); assert.ok(!j.eau, 'au sec sur un nénuphar');
 }
 // Trahir un ami : tout le clan se ferme, les autres peuples l'apprennent, et il faut se racheter
 {
@@ -83,7 +121,7 @@ for (const cas of ['personne', 'temoin', 'silence']) {
 
 // Mourir : l'ADN est perdu, une pièce reste sur place ; jamais la dernière bouche ni les pattes
 {
-  const { m, p, j } = nouvelle('viande', 'bande', 14, 'cornes'), tomber = () => { const b = m.betes.find(o => o.role === 'chasseur') ?? m.betes[0]; j.protege = 0; j.pv = 1; placer(b, j, 2); b.cible = j; b.mode = 'chasse'; b.tPense = 9; b.repos = 0; return attendre(m, 90, robot('dur', 0, hasard(6)), () => m.mort || (!m.duel && j.pv === j.pvMax)); };
+  const { m, p, j } = nouvelle('viande', 'bande', 14, 'cornes'), tomber = () => { const b = m.betes.find(o => o.role === 'chasseur') ?? m.betes[0]; j.protege = 0; j.pv = 1; b.pv = b.pvMax; placer(b, j, 2); b.cible = j; b.mode = 'chasse'; b.tPense = 9; b.repos = 0; m.tCri = 9; return attendre(m, 90, robot('dur', 0, hasard(6)), () => m.mort || (!m.duel && j.pv === j.pvMax)); };
   p.adn = 50; for (let n = p.bande; n > 0; n--) { tomber(); assert.ok(!m.mort && p.adn >= 50, 'un compagnon prend la relève'); assert.equal(p.bande, n - 1); }
   const n = p.corps.pieces.length; tomber(); assert.ok(m.mort); assert.equal(p.adn, 0); assert.equal(p.perdue.piece.id, 'cornes');
   T.renaitre(m); assert.ok(d(j, p.terre.taniere) < 1); assert.equal(p.corps.pieces.length, n - 1); placer(j, p.perdue); attendre(m, 0.2); assert.equal(p.perdue, null); assert.equal(p.corps.pieces.length, n);
@@ -99,14 +137,14 @@ for (const cache of [true, false]) {
 /** Un joueur moyen, un geste sur cinq raté : il doit régler les quatre régions, puis le Grand Rassemblement. */
 function campagne(regime, social, but, graine) {
   const alea = hasard(graine), p = S.nouvellePartie('Robot', regime, social); p.niveau = 5; p.debloque.push('epine'); T.debarquer(p, alea); if (but === 'dur') p.corps.pieces.push(S.P2('cornes'));
-  let m = T.creerMonde(p, alea), partir = 0; const jouer = robot(but, 0.8, alea), aller = r => { T.voyager(p, r, alea); const q = S.valider(JSON.parse(JSON.stringify(p))); assert.deepEqual(q.terre.peuples, p.terre.peuples, 'la sauvegarde garde toutes les relations'); m = T.creerMonde(p, alea); };
+  let m = T.creerMonde(p, alea), jouer = robot(but, 0.8, alea); const aller = f => { f(); const q = JSON.parse(JSON.stringify(p)); if (q.terre.porte?.vole) q.terre.porte = null; assert.deepEqual(S.valider(JSON.parse(JSON.stringify(p))).terre, q.terre, 'la sauvegarde garde tout'); m = T.creerMonde(p, alea); jouer = robot(but, 0.8, alea); };
   for (let t = 0; t < 60 * 45; t += dt) {
     T.pas(m, dt, jouer(m, dt));
-    for (const e of T.gerer(m)) { if (e.t === 'mort') T.renaitre(m); if (e.t === 'niveau' || e.t === 'trouve') ameliorer(m); if (e.t === 'region') partir = 3; }
+    let vers = null; for (const e of T.gerer(m)) { if (e.t === 'mort') T.renaitre(m); if (e.t === 'niveau' || e.t === 'trouve') ameliorer(m); if (e.t === 'region') ameliorer(m); if (e.t === 'passage') vers = e.vers; if (e.t === 'commere' && T.toutRegle(p.terre)) vers = 'final'; }
     assert.ok(Number.isFinite(m.joueur.x + m.joueur.y + m.joueur.pv) && m.joueur.pv <= m.joueur.pvMax && m.betes.length < 70 && p.bande === p.terre.equipe.length);
     if (p.terre.final) return { regime, social, but, minutes: +(t / 60).toFixed(1), fin: p.terre.final, morts: p.morts, niveau: p.terre.niveau, relations: ORDRE.map(r => p.terre.peuples[REGIONS[r].clan].issue).join(' ') };
     if (m.fini) m = T.creerMonde(p, alea);
-    if (partir > 0 && !m.duel && !m.choix && (partir -= dt) <= 0) { ameliorer(m); const r = ORDRE.find(r => !p.terre.peuples[REGIONS[r].clan].issue); if (!r) p.terre.rassemblement = true; aller(r ?? 'prairie'); }
+    if (vers) aller(() => (vers === 'final' ? T.rassemblement(p, alea) : T.traverser(p, vers)));
   }
   assert.fail(`le robot ${regime} ${social} ${but} est resté bloqué : ${m.region}, ${T.objectif(m).txt}`);
 }

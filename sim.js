@@ -1,5 +1,5 @@
 // Règles du jeu, sans affichage : testables dans Node (voir test.mjs).
-import { NATURE, NOMS_BANDE, ORDRE } from './regions.js';
+import { CHOSES, NATURE, NOMS_BANDE, ORDRE, REGIONS } from './regions.js';
 import { validerActe, validerPeuples } from './social.js';
 
 const TAU = Math.PI * 2;
@@ -175,7 +175,7 @@ export function valider(d) {
     style: { chasseur: nb(d.style?.chasseur, 0, 1e6), paisible: nb(d.style?.paisible, 0, 1e6), malin: nb(d.style?.malin, 0, 1e6) },
     tues: Object.fromEntries(ESPECES.map(e => [e.nom, nb(d.tues?.[e.nom], 0, 1e6)]).filter(([, n]) => n)),
     morts: nb(d.morts, 0, 1e6), temps: nb(d.temps, 0, 1e9),
-    perdue: perdue ? { piece: perdue, ...point(d.perdue) } : null, ponte: point(d.ponte),
+    perdue: perdue ? { piece: perdue, ...point(d.perdue), ...(terre && { r: ORDRE.includes(d.perdue.r) ? d.perdue.r : terre.region }) } : null, ponte: point(d.ponte),
     pret: d.pret === true && niveau === 5, fini: d.fini === true && niveau === 5,
     vus: Array.isArray(d.vus) ? d.vus.filter(v => typeof v === 'string').slice(0, 160) : [],
   };
@@ -197,10 +197,11 @@ function validerTerre(t, d, social, niveau) {
   const lieu = o => (neuve && o && typeof o === 'object' ? { x: nbre(o.x, 2, 128, 20), y: nbre(o.y, 2, 78, 43) } : null), qui = q => q && Object.hasOwn(NATURE, String(q.e)) && texte(q.n);
   return {
     v: 2, niveau, croissance: neuve ? nbre(t.croissance, 0, 1e4) : 0, temps: nbre(t.temps, 0, 1e9), jour: Math.round(nbre(t.jour, 1, 1e6)), region, graine: Math.round(nbre(t.graine, 1, 2 ** 31 - 1)),
-    taniere: lieu(t.taniere), ...(lieu(t) ?? { x: 15, y: 43 }), petits: Math.round(nbre(t.petits, 0, 3)), equipe: equipe(t, d, social), heritage: Object.hasOwn(HERITAGE, String(t.heritage)) ? t.heritage : 'paisible', peuples,
+    taniere: lieu(t.taniere), tanieres: Object.fromEntries(ORDRE.map(r => [r, lieu(t.tanieres?.[r])]).filter(([, o]) => o)), ...(lieu(t) ?? { x: 15, y: 43 }), pv: Number.isFinite(t.pv) ? borne(Math.round(t.pv), 1, 20) : null, petits: Math.round(nbre(t.petits, 0, 3)), equipe: equipe(t, d, social), heritage: Object.hasOwn(HERITAGE, String(t.heritage)) ? t.heritage : 'paisible', peuples,
     echos: liste(t.echos).map(q => { const o = validerActe(q); return o && { a: o.a, e: o.e, n: o.n, su: liste(q.su).filter(c => typeof c === 'string').slice(0, 4) }; }).filter(Boolean).slice(0, 6),
     dettes: liste(t.dettes).filter(qui).slice(0, 5).map(q => ({ n: texte(q.n), e: q.e })), vengeurs: liste(t.vengeurs).filter(q => qui(q) && ORDRE.includes(q.r)).slice(0, 2).map(q => ({ n: texte(q.n), e: q.e, pour: texte(q.pour) ?? '', r: q.r })),
-    vues: ORDRE.filter(r => r === region || liste(t.vues).includes(r)), gardes: liste(t.gardes).filter(g => typeof g === 'string').map(g => g.slice(0, 12)).slice(0, 12), porte: null, don: Math.round(nbre(t.don, 0, 999)), amadouee: t.amadouee === true, rassemblement: t.rassemblement === true, final: ['paix', 'empire', 'mosaique', 'silence'].includes(t.final) ? t.final : null,
+    invites: liste(t.invites).filter(q => qui(q) && NATURE[q.e].role === 'clan').slice(0, 2).map(q => ({ n: texte(q.n), e: q.e })), ligue: liste(t.ligue).filter(e => ORDRE.some(r => REGIONS[r].clan === e)).slice(0, 4), poursuite: Math.round(nbre(t.poursuite, 0, 1e6)),
+    vues: ORDRE.filter(r => r === region || liste(t.vues).includes(r)), gardes: liste(t.gardes).filter(g => typeof g === 'string').map(g => g.slice(0, 12)).slice(0, 12), porte: Object.hasOwn(CHOSES, String(t.porte?.g)) && !t.porte.vole ? { g: t.porte.g } : null, don: Math.round(nbre(t.don, 0, 999)), amadouee: t.amadouee === true, rassemblement: t.rassemblement === true, final: ['paix', 'empire', 'mosaique', 'silence'].includes(t.final) ? t.final : null,
   };
 }
 

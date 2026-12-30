@@ -3,12 +3,14 @@
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const REGIONS = {
-  prairie: { nom: 'Grande Prairie', clan: 'toupi', chef: 'grandtoupi', proies: ['gambadou', 'cornibou'], rodeur: 'rodouille', voleur: 'chipouille', garde: 'ronchonours', fruits: ['pomme', 'poire'], sol: ['fleurCadeau', 'fleurCadeau', 'noix'], coutume: 'Curieux et bavards. Refais leurs gestes : ils adorent ça.' },
-  bois: { nom: 'Bois Murmure', clan: 'lumignon', chef: 'merelanterne', proies: ['mousseron', 'fougerin'], rodeur: 'ombrechat', voleur: 'chapardeur', garde: 'vieuxchene', fruits: ['noix', 'prune'], sol: ['champignon', 'champignon', 'fleurCadeau'], coutume: 'Très timides. Approche doucement et ne bouge plus quand ils te fixent.', cle: 'Reste immobile au milieu de trois Lumignons' },
-  crocs: { nom: 'Crocs Rouges', clan: 'grognac', chef: 'grokhan', proies: ['bondille', 'trottelle'], rodeur: 'raptouille', voleur: 'vautrille', garde: 'rochebedaine', fruits: ['orange', 'prune'], sol: ['noix', 'viande', 'noix'], coutume: 'Ils respectent la force. Tiens-leur tête et ne baisse jamais les yeux.', cle: 'Gagne trois fois dans l’arène' },
-  marais: { nom: 'Marais aux Échanges', clan: 'troquin', chef: 'baronne', proies: ['flaquin', 'nenuphon'], rodeur: 'buchodile', voleur: 'pincemi', garde: 'tortillon', fruits: ['poire', 'orange'], sol: ['poisson', 'perle', 'poisson'], coutume: 'Marchands dans l’âme. Un cadeau reçu est un cadeau rendu.', cle: 'Offre une perle à la Baronne' },
+  prairie: { nom: 'Grande Prairie', article: 'la Grande Prairie', clan: 'toupi', chef: 'grandtoupi', proies: ['gambadou', 'cornibou'], rodeur: 'rodouille', voleur: 'chipouille', garde: 'ronchonours', fruits: ['pomme', 'poire'], sol: ['fleurCadeau', 'fleurCadeau', 'noix'], coutume: 'Curieux et bavards. Refais leurs gestes : ils adorent ça.' },
+  bois: { nom: 'Bois Murmure', article: 'le Bois Murmure', clan: 'lumignon', chef: 'merelanterne', proies: ['mousseron', 'fougerin'], rodeur: 'ombrechat', voleur: 'chapardeur', garde: 'vieuxchene', fruits: ['noix', 'prune'], sol: ['champignon', 'champignon', 'fleurCadeau'], coutume: 'Très timides. Approche doucement et ne bouge plus quand ils te fixent.', cle: 'Reste immobile au milieu de trois Lumignons' },
+  crocs: { nom: 'Crocs Rouges', article: 'les Crocs Rouges', clan: 'grognac', chef: 'grokhan', proies: ['bondille', 'trottelle'], rodeur: 'raptouille', voleur: 'vautrille', garde: 'rochebedaine', fruits: ['orange', 'prune'], sol: ['noix', 'viande', 'noix'], coutume: 'Ils respectent la force. Tiens-leur tête et ne baisse jamais les yeux.', cle: 'Gagne trois fois dans l’arène' },
+  marais: { nom: 'Marais aux Échanges', article: 'le Marais aux Échanges', clan: 'troquin', chef: 'baronne', proies: ['flaquin', 'nenuphon'], rodeur: 'buchodile', voleur: 'pincemi', garde: 'tortillon', fruits: ['poire', 'orange'], sol: ['poisson', 'perle', 'poisson'], coutume: 'Marchands dans l’âme. Un cadeau reçu est un cadeau rendu.', cle: 'Offre une perle à la Baronne' },
 };
 export const ORDRE = Object.keys(REGIONS);
+/** De quelle région on passe à quelle autre. */
+export const PASSAGES = { prairie: ['bois', 'crocs', 'marais'], bois: ['prairie', 'crocs'], crocs: ['prairie', 'bois', 'marais'], marais: ['prairie', 'crocs'] };
 export const NOMS_BANDE = ['Biscotte', 'Nouille', 'Patapouf', 'Zigzag', 'Mimolette', 'Plouf', 'Rikiki', 'Cachou', 'Moustique', 'Chaussette'];
 
 export const CHOSES = {
@@ -23,32 +25,32 @@ export const CHOSES = {
  */
 const VERT = ['pomme', 'poire', 'prune', 'orange', 'baies', 'noix'], CARNE = ['viande', 'gibier', 'poisson'];
 export const NATURE = {
-  toupi: { nom: 'Toupi', pl: 'Toupis', region: 'prairie', role: 'clan', r: 0.86, vit: 4.7, pv: 7, dg: 1, prest: 0.9, tempo: 1, coups: ['haute', 'basse'], special: 'danse', aime: [...VERT, 'fleurCadeau'], deteste: ['viande', 'gibier'], noms: ['Plumette', 'Bécassin', 'Tutu', 'Picorette', 'Plumeau', 'Cocotte', 'Babille', 'Titi', 'Pipelette', 'Froufrou'] },
-  grandtoupi: { nom: 'Grand Toupi', region: 'prairie', role: 'chef', r: 1.25, vit: 4.2, pv: 24, dg: 2, prest: 1.3, tempo: 0.95, coups: ['haute', 'basse', 'charge'], special: 'danse', aime: [...VERT, 'fleurCadeau'], deteste: ['viande', 'gibier'] },
+  toupi: { nom: 'Toupi', pl: 'Toupis', region: 'prairie', role: 'clan', r: 0.86, vit: 4.7, pv: 10, dg: 1, prest: 0.9, tempo: 1, coups: ['haute', 'basse'], special: 'danse', aime: [...VERT, 'fleurCadeau'], deteste: ['viande', 'gibier'], noms: ['Plumette', 'Bécassin', 'Tutu', 'Picorette', 'Plumeau', 'Cocotte', 'Babille', 'Titi', 'Pipelette', 'Froufrou'] },
+  grandtoupi: { nom: 'Grand Toupi', region: 'prairie', role: 'chef', r: 1.25, vit: 4.2, pv: 30, dg: 2, prest: 1.3, tempo: 0.95, coups: ['haute', 'basse', 'charge'], special: 'danse', aime: [...VERT, 'fleurCadeau'], deteste: ['viande', 'gibier'] },
   gambadou: { nom: 'Gambadou', pl: 'Gambadous', region: 'prairie', role: 'proie', r: 0.9, vit: 5.6, pv: 2, dg: 1, prest: 0.5, tempo: 1.1, coups: ['basse'], gibier: 5, aime: VERT },
   cornibou: { nom: 'Cornibou', pl: 'Cornibous', region: 'prairie', role: 'proie', cornu: true, r: 1.3, vit: 4.5, pv: 7, dg: 1, prest: 1, tempo: 1, coups: ['charge'], gibier: 9, aime: VERT },
   rodouille: { nom: 'Rôdouille', pl: 'Rôdouilles', f: true, region: 'prairie', role: 'chasseur', r: 1.02, vit: 5.2, pv: 10, dg: 2, prest: 0.95, tempo: 1.05, coups: ['haute', 'basse'], aime: CARNE },
   chipouille: { nom: 'Chipouille', pl: 'Chipouilles', f: true, region: 'prairie', role: 'voleur', r: 0.72, vit: 6, pv: 1, dg: 1, prest: 0.4, tempo: 1, coups: ['basse'] },
   ronchonours: { nom: 'Ronchonours', pl: 'Ronchonours', region: 'prairie', role: 'garde', r: 1.65, vit: 4.6, pv: 13, dg: 2, prest: 1.35, tempo: 1.05, coups: ['haute', 'charge'], aime: ['baies', 'poisson', 'pomme', 'noix'] },
 
-  lumignon: { nom: 'Lumignon', pl: 'Lumignons', region: 'bois', role: 'clan', timide: true, r: 0.82, vit: 5, pv: 6, dg: 1, prest: 0.65, tempo: 1.15, coups: ['basse'], special: 'regard', aime: ['champignon', 'noix', 'fleurCadeau', 'baies', 'prune'], deteste: ['viande', 'gibier'], noms: ['Luciole', 'Veilleuse', 'Mèche', 'Chandelle', 'Lampion', 'Quinquet', 'Loupiote', 'Brindille', 'Étincelle', 'Chut'] },
-  merelanterne: { nom: 'Mère-Lanterne', f: true, region: 'bois', role: 'chef', timide: true, r: 1.3, vit: 4, pv: 22, dg: 2, prest: 1.2, tempo: 1.1, coups: ['haute', 'basse'], special: 'regard', aime: ['champignon', 'noix', 'fleurCadeau', 'baies', 'prune'], deteste: ['viande', 'gibier'] },
+  lumignon: { nom: 'Lumignon', pl: 'Lumignons', region: 'bois', role: 'clan', timide: true, r: 0.82, vit: 5, pv: 9, dg: 1, prest: 0.65, tempo: 1.15, coups: ['basse'], special: 'regard', aime: ['champignon', 'noix', 'fleurCadeau', 'baies', 'prune'], deteste: ['viande', 'gibier'], noms: ['Luciole', 'Veilleuse', 'Mèche', 'Chandelle', 'Lampion', 'Quinquet', 'Loupiote', 'Brindille', 'Étincelle', 'Chut'] },
+  merelanterne: { nom: 'Mère-Lanterne', f: true, region: 'bois', role: 'chef', timide: true, r: 1.3, vit: 4, pv: 28, dg: 2, prest: 1.2, tempo: 1.1, coups: ['haute', 'basse'], special: 'regard', aime: ['champignon', 'noix', 'fleurCadeau', 'baies', 'prune'], deteste: ['viande', 'gibier'] },
   mousseron: { nom: 'Mousseron', pl: 'Mousserons', region: 'bois', role: 'proie', r: 0.72, vit: 5.2, pv: 2, dg: 1, prest: 0.45, tempo: 1.1, coups: ['basse'], gibier: 4, aime: VERT },
   fougerin: { nom: 'Fougerin', pl: 'Fougerins', region: 'bois', role: 'proie', cornu: true, r: 1.2, vit: 5.2, pv: 7, dg: 1, prest: 1, tempo: 1, coups: ['charge', 'haute'], gibier: 8, aime: VERT },
   ombrechat: { nom: 'Ombrechat', pl: 'Ombrechats', region: 'bois', role: 'chasseur', furtif: true, r: 1.05, vit: 5.4, pv: 10, dg: 2, prest: 1.05, tempo: 0.95, coups: ['haute', 'basse', 'charge'], aime: CARNE },
   chapardeur: { nom: 'Chapardeur', pl: 'Chapardeurs', region: 'bois', role: 'voleur', r: 0.72, vit: 6, pv: 1, dg: 1, prest: 0.4, tempo: 1, coups: ['haute'] },
   vieuxchene: { nom: 'Vieux-Chêne', pl: 'Vieux-Chênes', region: 'bois', role: 'garde', r: 1.75, vit: 4.4, pv: 15, dg: 2, prest: 1.5, tempo: 1.1, coups: ['haute', 'charge'], aime: ['noix', 'champignon', 'baies', 'fleurCadeau'] },
 
-  grognac: { nom: 'Grognac', pl: 'Grognacs', region: 'crocs', role: 'clan', fier: true, r: 1.05, vit: 4.8, pv: 10, dg: 1, prest: 1.15, tempo: 0.9, coups: ['haute', 'basse', 'charge'], special: 'defi', aime: ['gibier', 'viande', 'poisson', 'noix'], deteste: ['fleurCadeau'], noms: ['Castagne', 'Gros-Groin', 'Patatras', 'Ronfle', 'Broussaille', 'Baston', 'Marmite', 'Cogne-Dur', 'Tornade', 'Bourrasque'] },
-  grokhan: { nom: 'Grokhan', region: 'crocs', role: 'chef', fier: true, r: 1.5, vit: 4.6, pv: 30, dg: 3, prest: 1.65, tempo: 0.88, coups: ['haute', 'basse', 'charge'], special: 'defi', aime: ['gibier', 'viande', 'poisson', 'noix'], deteste: ['fleurCadeau'] },
+  grognac: { nom: 'Grognac', pl: 'Grognacs', region: 'crocs', role: 'clan', fier: true, r: 1.05, vit: 4.8, pv: 14, dg: 1, prest: 1.15, tempo: 0.9, coups: ['haute', 'basse', 'charge'], special: 'defi', aime: ['gibier', 'viande', 'poisson', 'noix'], deteste: ['fleurCadeau'], noms: ['Castagne', 'Gros-Groin', 'Patatras', 'Ronfle', 'Broussaille', 'Baston', 'Marmite', 'Cogne-Dur', 'Tornade', 'Bourrasque'] },
+  grokhan: { nom: 'Grokhan', region: 'crocs', role: 'chef', fier: true, r: 1.5, vit: 4.6, pv: 38, dg: 3, prest: 1.65, tempo: 0.88, coups: ['haute', 'basse', 'charge'], special: 'defi', aime: ['gibier', 'viande', 'poisson', 'noix'], deteste: ['fleurCadeau'] },
   bondille: { nom: 'Bondille', pl: 'Bondilles', f: true, region: 'crocs', role: 'proie', r: 0.88, vit: 5.8, pv: 2, dg: 1, prest: 0.5, tempo: 1.05, coups: ['basse'], gibier: 5, aime: VERT },
   trottelle: { nom: 'Trottelle', pl: 'Trottelles', f: true, region: 'crocs', role: 'proie', cornu: true, r: 1.15, vit: 5, pv: 8, dg: 2, prest: 1.1, tempo: 0.95, coups: ['charge', 'basse'], gibier: 10, aime: VERT },
   raptouille: { nom: 'Raptouille', pl: 'Raptouilles', f: true, region: 'crocs', role: 'chasseur', r: 1.1, vit: 5.6, pv: 11, dg: 2, prest: 1.2, tempo: 0.88, coups: ['haute', 'basse', 'charge'], aime: CARNE },
   vautrille: { nom: 'Vautrille', pl: 'Vautrilles', f: true, region: 'crocs', role: 'voleur', r: 0.8, vit: 6, pv: 1, dg: 1, prest: 0.4, tempo: 1, coups: ['haute'] },
   rochebedaine: { nom: 'Rochebedaine', pl: 'Rochebedaines', f: true, region: 'crocs', role: 'garde', r: 1.8, vit: 4.2, pv: 17, dg: 3, prest: 1.6, tempo: 1.05, coups: ['charge', 'haute'], aime: ['orange', 'noix', 'prune'] },
 
-  troquin: { nom: 'Troquin', pl: 'Troquins', region: 'marais', role: 'clan', marchand: true, r: 0.9, vit: 4.6, pv: 8, dg: 1, prest: 0.95, tempo: 1, coups: ['basse', 'charge'], special: 'offre', aime: ['perle', 'coquille', 'poisson', 'orange', 'poire', 'gibier', 'noix', 'pomme', 'fleurCadeau'], deteste: [], noms: ['Ristourne', 'Pépite', 'Tirelire', 'Rabais', 'Combien', 'Pourboire', 'Piécette', 'Négoce', 'Bric-à-Brac', 'Remise'] },
-  baronne: { nom: 'Baronne Troc', f: true, region: 'marais', role: 'chef', marchand: true, r: 1.35, vit: 4, pv: 26, dg: 2, prest: 1.35, tempo: 0.95, coups: ['haute', 'basse', 'charge'], special: 'offre', aime: ['perle', 'coquille', 'poisson', 'gibier'], deteste: [] },
+  troquin: { nom: 'Troquin', pl: 'Troquins', region: 'marais', role: 'clan', marchand: true, r: 0.9, vit: 4.6, pv: 11, dg: 1, prest: 0.95, tempo: 1, coups: ['basse', 'charge'], special: 'offre', aime: ['perle', 'coquille', 'poisson', 'orange', 'poire', 'gibier', 'noix', 'pomme', 'fleurCadeau'], deteste: [], noms: ['Ristourne', 'Pépite', 'Tirelire', 'Rabais', 'Combien', 'Pourboire', 'Piécette', 'Négoce', 'Bric-à-Brac', 'Remise'] },
+  baronne: { nom: 'Baronne Troc', f: true, region: 'marais', role: 'chef', marchand: true, r: 1.35, vit: 4, pv: 32, dg: 2, prest: 1.35, tempo: 0.95, coups: ['haute', 'basse', 'charge'], special: 'offre', aime: ['perle', 'coquille', 'poisson', 'gibier'], deteste: [] },
   flaquin: { nom: 'Flaquin', pl: 'Flaquins', region: 'marais', role: 'proie', r: 0.85, vit: 5.2, pv: 2, dg: 1, prest: 0.5, tempo: 1.1, coups: ['basse'], gibier: 5, aime: VERT },
   nenuphon: { nom: 'Nénuphon', pl: 'Nénuphons', region: 'marais', role: 'proie', cornu: true, r: 1.45, vit: 3.9, pv: 10, dg: 2, prest: 1.15, tempo: 1.1, coups: ['charge'], gibier: 11, aime: VERT },
   buchodile: { nom: 'Bûchodile', pl: 'Bûchodiles', region: 'marais', role: 'chasseur', furtif: true, r: 1.3, vit: 5, pv: 12, dg: 3, prest: 1.25, tempo: 1, coups: ['basse', 'charge'], aime: CARNE },
@@ -60,7 +62,7 @@ export const NATURE = {
 export const un = e => `${NATURE[e].f ? 'une' : 'un'} ${NATURE[e].nom}`;
 export const clanDe = e => { const n = NATURE[e]; return n?.role === 'chef' ? REGIONS[n.region].clan : e; };
 
-// Qui aime qui : 1 = les siens, négatif = « bien fait ! »
+// Qui aime qui : 1 = les siens, positif = ils se rendent visite et se défendent, négatif = « bien fait ! »
 const LIENS = { 'grognac|toupi': -0.6, 'lumignon|troquin': -0.6, 'toupi|troquin': 0.5, 'lumignon|toupi': 0.35, 'grognac|troquin': 0.2, 'grognac|lumignon': 0.1 };
 export function affinite(a, b) {
   a = clanDe(a); b = clanDe(b);
@@ -81,16 +83,18 @@ const PLANS = {
   prairie: {
     village: { x: 98, y: 38, r: 9 }, carrefour: { x: 70, y: 45 }, taniere: { x: 21, y: 43 }, arrivee: { x: 15, y: 43 },
     eaux: [{ x: -14, y: 40, a: 26, b: 74 }, { x: 60, y: 27, a: 10, b: 4.6 }, { x: 34, y: 67, a: 8, b: 3.8 }, { x: 104, y: 64, a: 9, b: 4 }],
-    chemins: [{ pts: [[15, 44], [30, 48], [50, 46], [70, 45], [84, 42], [98, 39]], w: 2 }, { pts: [[70, 45], [75, 58], [86, 68], [92, 76]], w: 1.6 }, { pts: [[70, 45], [74, 34], [84, 20], [104, 15]], w: 1.6 }],
+    chemins: [{ pts: [[15, 44], [30, 48], [50, 46], [70, 45], [84, 42], [98, 39], [112, 41], [130, 41]], w: 2 }, { pts: [[70, 45], [75, 58], [86, 68], [104, 73], [130, 71]], w: 1.6 }, { pts: [[70, 45], [74, 34], [84, 20], [100, 12], [114, 9], [130, 9]], w: 1.6 }],
+    passages: [{ vers: 'bois', x: 126.5, y: 9 }, { vers: 'crocs', x: 126.5, y: 41 }, { vers: 'marais', x: 126.5, y: 71 }],
     hautes: [[28, 37, 3.8], [41, 55, 4.4], [56, 38, 3.6], [84, 31, 3.8], [110, 50, 4.2], [48, 24, 3.6], [68, 60, 4], [92, 55, 3.4]],
-    geants: [[46, 14], [58, 68], [116, 13]], geant: 'geant', kGeant: 1, troupeaux: [['gambadou', 42, 40], ['cornibou', 64, 55], ['gambadou', 90, 62], ['cornibou', 78, 15]],
+    geants: [[46, 14], [58, 68], [114, 23]], geant: 'geant', kGeant: 1, troupeaux: [['gambadou', 42, 40], ['cornibou', 64, 55], ['gambadou', 90, 62], ['cornibou', 78, 15]],
     boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1', 'buisson2'], fruitiers: ['arbre1', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 200,
     maisons: [['maison1', -4.6, -5.4, 1], ['maison1', 4.4, -5.8, 1], ['maison2', -8, -2.2, 1], ['maison2', 8, -2.8, 1], ['totem', 0, -4.2, 1.1]],
   },
   bois: {
     village: { x: 94, y: 34, r: 9 }, carrefour: { x: 24, y: 42 }, taniere: { x: 33, y: 50 }, arrivee: { x: 20, y: 44 },
     eaux: [{ x: 52, y: 24, a: 9, b: 4.2 }, { x: 96, y: 62, a: 10, b: 4.6 }, { x: 22, y: 64, a: 7, b: 3.6 }, { x: 118, y: 18, a: 6, b: 3.2 }],
-    chemins: [{ pts: [[8, 40], [24, 42], [42, 45], [60, 42], [76, 37], [94, 35]], w: 1.8 }, { pts: [[60, 42], [66, 56], [80, 70]], w: 1.4 }, { pts: [[42, 45], [38, 30], [46, 12]], w: 1.4 }],
+    chemins: [{ pts: [[0, 40], [8, 40], [24, 42], [42, 45], [60, 42], [76, 37], [94, 35]], w: 1.8 }, { pts: [[60, 42], [66, 56], [80, 69], [82, 71], [82, 80]], w: 1.4 }, { pts: [[42, 45], [38, 30], [46, 12]], w: 1.4 }],
+    passages: [{ vers: 'prairie', x: 3.5, y: 40 }, { vers: 'crocs', x: 82, y: 76.5 }],
     hautes: [[36, 38, 3.8], [50, 55, 4.2], [70, 30, 4], [82, 48, 3.8], [108, 44, 3.8], [30, 22, 3.6], [64, 68, 4], [112, 30, 3.4]],
     geants: [[46, 66], [70, 12], [118, 54]], geant: 'champi1', kGeant: 2.1, troupeaux: [['mousseron', 44, 36], ['fougerin', 60, 58], ['mousseron', 82, 60], ['fougerin', 34, 14]],
     boises: ['arbre1', 'arbre1', 'arbre2', 'arbre3', 'champi1', 'champi2'], petits: ['rocher1', 'rocher2', 'souche', 'champi2', 'buisson1', 'champi3'], fruitiers: ['arbre2', 'arbre3'], buissons: ['champi3', 'champi3', 'buisson2'], nb: 250,
@@ -99,7 +103,8 @@ const PLANS = {
   crocs: {
     village: { x: 92, y: 42, r: 10 }, carrefour: { x: 22, y: 50 }, taniere: { x: 31, y: 59 }, arrivee: { x: 18, y: 51 }, arene: { x: 111, y: 47, r: 5.5 },
     eaux: [{ x: 66, y: 66, a: 10, b: 3.8 }, { x: 112, y: 18, a: 7, b: 3 }, { x: 36, y: 16, a: 6, b: 2.8 }],
-    chemins: [{ pts: [[8, 50], [22, 50], [44, 48], [64, 46], [78, 44], [92, 43], [111, 47]], w: 2.2 }, { pts: [[44, 48], [50, 32], [66, 18], [84, 12]], w: 1.6 }, { pts: [[64, 46], [72, 58], [88, 70]], w: 1.6 }],
+    chemins: [{ pts: [[0, 50], [8, 50], [22, 50], [44, 48], [64, 46], [78, 44], [92, 43], [111, 47]], w: 2.2 }, { pts: [[44, 48], [50, 32], [66, 18], [84, 12], [86, 9], [86, 0]], w: 1.6 }, { pts: [[64, 46], [72, 58], [88, 69], [89.6, 71], [89.6, 80]], w: 1.6 }],
+    passages: [{ vers: 'prairie', x: 3.5, y: 50 }, { vers: 'bois', x: 86, y: 3.5 }, { vers: 'marais', x: 89.6, y: 76.5 }],
     hautes: [[36, 40, 3.6], [54, 57, 4], [72, 34, 3.8], [84, 60, 3.6], [102, 30, 3.6], [24, 30, 3.4], [48, 24, 3.4]],
     geants: [[56, 20], [44, 68], [116, 68]], geant: 'arbre3', kGeant: 1.9, troupeaux: [['bondille', 42, 36], ['trottelle', 62, 56], ['bondille', 86, 22], ['trottelle', 30, 34]],
     boises: ['arbre1', 'arbre2', 'arbre2', 'arbre3', 'arbre3'], petits: ['rocher1', 'rocher2', 'rocher2', 'buisson2', 'buisson1', 'souche'], fruitiers: ['arbre3'], buissons: ['buisson1'], nb: 170,
@@ -108,7 +113,8 @@ const PLANS = {
   marais: {
     village: { x: 96, y: 40, r: 9.5 }, carrefour: { x: 22, y: 44 }, taniere: { x: 30, y: 34 }, arrivee: { x: 18, y: 45 },
     eaux: [{ x: 42, y: 24, a: 11, b: 5 }, { x: 62, y: 60, a: 13, b: 5.4 }, { x: 28, y: 66, a: 9, b: 4.4 }, { x: 80, y: 18, a: 10, b: 4.4 }, { x: 108, y: 64, a: 11, b: 5 }, { x: 120, y: 26, a: 6, b: 4 }, { x: 60, y: 36, a: 5, b: 2.4 }],
-    chemins: [{ pts: [[8, 44], [22, 44], [42, 46], [62, 47], [80, 43], [96, 41]], w: 1.9 }, { pts: [[42, 46], [44, 58], [40, 74]], w: 1.4 }, { pts: [[80, 43], [92, 26], [104, 12]], w: 1.4 }],
+    chemins: [{ pts: [[0, 44], [8, 44], [22, 44], [42, 46], [62, 47], [80, 43], [96, 41]], w: 1.9 }, { pts: [[42, 46], [44, 58], [40, 74]], w: 1.4 }, { pts: [[80, 43], [92, 26], [104, 12], [105, 9], [105, 0]], w: 1.4 }],
+    passages: [{ vers: 'prairie', x: 3.5, y: 44 }, { vers: 'crocs', x: 105, y: 3.5 }],
     hautes: [[34, 40, 3.8], [52, 50, 3.8], [72, 32, 4], [84, 56, 4], [108, 48, 3.6], [24, 24, 3.6], [44, 68, 3.6], [60, 14, 3.8]],
     geants: [[26, 14], [84, 70], [118, 46]], geant: 'arbre2', kGeant: 1.75, troupeaux: [['flaquin', 46, 38], ['nenuphon', 74, 50], ['flaquin', 92, 58], ['nenuphon', 56, 22]],
     boises: ['arbre1', 'arbre2', 'arbre3', 'arbre2'], petits: ['rocher1', 'rocher2', 'souche', 'buisson1', 'buisson2', 'roseaux'], fruitiers: ['arbre1', 'arbre2', 'arbre3'], buissons: ['buisson1', 'buisson2'], nb: 180,
@@ -124,7 +130,7 @@ const versSegment = (x, y, pts) => { let m = 99; for (let i = 1; i < pts.length;
 export function creerTerrain(region, graine) {
   const C = PLANS[region]; let g = (graine % 2147480000) + 1 + ORDRE.indexOf(region) * 977;
   const hasard = () => ((g = (g * 48271) % 2147483647) / 2147483647), entre = (a, b) => a + hasard() * (b - a), choix = l => l[Math.floor(hasard() * l.length)];
-  const T = { region, L, H, village: C.village, carrefour: { ...C.carrefour, r: 3.4 }, taniere: C.taniere, arrivee: C.arrivee, arene: C.arene ?? null, chemins: C.chemins, eaux: C.eaux, hautes: C.hautes.map(([x, y, r]) => ({ x, y, r })), troupeaux: C.troupeaux, decor: [], arbres: [], buissons: [], solides: [] };
+  const T = { region, L, H, village: C.village, carrefour: { ...C.carrefour, r: 3.4 }, taniere: C.taniere, arrivee: C.arrivee, arene: C.arene ?? null, chemins: C.chemins, eaux: C.eaux, hautes: C.hautes.map(([x, y, r]) => ({ x, y, r })), troupeaux: C.troupeaux, passages: C.passages.map(p => { const dx = p.x < 9 ? 1 : p.x > L - 9 ? -1 : 0, dy = dx ? 0 : p.y < 9 ? 1 : -1; return { ...p, dx, dy, ax: p.x + dx * 4.5, ay: p.y + dy * 4.5 }; }), decor: [], arbres: [], buissons: [], solides: [] };
   T.places = [{ x: C.village.x, y: C.village.y, r: C.village.r * 0.86 }, { x: C.carrefour.x, y: C.carrefour.y, r: 3.2 }, ...(C.arene ? [C.arene] : [])];
   T.sol = (x, y) => {
     let e = 9; for (const o of T.eaux) e = Math.min(e, Math.hypot((x - o.x) / o.a, (y - o.y) / o.b));
@@ -134,7 +140,7 @@ export function creerTerrain(region, graine) {
   };
   const pose = (t, x, y, k = 1, plus = {}) => { const e = { t, x, y, k, m: hasard() < 0.5 ? -1 : 1, ...plus }; T.decor.push(e); return e; };
   const loinDe = (x, y, d) => T.decor.every(q => Math.abs(q.x - x) > d || Math.hypot(q.x - x, q.y - y) > d + (q.gros ?? 0));
-  const lieux = [C.village, C.carrefour, C.taniere, C.arrivee, C.arene].filter(Boolean), calme = (x, y, d) => lieux.every(p => Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);
+  const lieux = [C.village, C.carrefour, C.taniere, C.arrivee, C.arene, ...T.passages, ...T.passages.map(p => ({ x: p.ax, y: p.ay }))].filter(Boolean), calme = (x, y, d) => lieux.every(p => Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);
   const cache = (x, y) => lieux.some(p => Math.abs(x - p.x) < (p.r ?? 2.5) + 1.5 && y > p.y && y - p.y < (p.r ?? 2.5) + 5); // un arbre ici boucherait la vue
 
   for (const [t, dx, dy, k] of C.maisons) pose(t, C.village.x + dx, C.village.y + dy, k, { m: 1 });
@@ -152,6 +158,11 @@ export function creerTerrain(region, graine) {
   const S = region === 'crocs' ? SOLIDE_CROCS : SOLIDE;
   for (const a of [...T.arbres, ...T.buissons]) a.e.a = a; // le dessin sait combien de fruits il reste
   for (const e of T.decor) { const r = (e.gros === 4 ? 1.1 : (S[e.t] ?? 0) * (e.k ** 0.7)); if (r) T.solides.push({ x: e.x, y: e.y, r }); }
+  // Ce qui fait la règle de chaque région : lumières du bois, falaises des Crocs, eau et nénuphars du marais
+  const R = { champi1: 3.2, champi2: 2.4, maison1: 4.5, maison2: 3.8, totem: 4.4 };
+  T.lumieres = region === 'bois' ? T.decor.filter(e => R[e.t]).map(e => ({ x: e.x, y: e.y + 0.4, r: R[e.t] * e.k })) : [];
+  T.falaises = region === 'crocs' ? T.decor.filter(e => ['arbre1', 'arbre2', 'falaise'].includes(e.t)).map(e => ({ x: e.x, y: e.y, r: (e.t === 'falaise' ? 3 : 1.6) * e.k })) : null;
+  T.nage = region === 'marais'; T.feuilles = T.nage ? T.decor.filter(e => e.t.startsWith('nenu')).map(e => ({ x: e.x, y: e.y, r: 0.95 * e.k })) : null;
   T.decor.sort((a, b) => a.y - b.y);
   return T;
 }

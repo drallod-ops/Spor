@@ -1,5 +1,5 @@
 // Face-à-face : on parle, on impressionne et on se bat avec le corps. Un doigt, cinq gestes. Sans affichage.
-//   haut = se dresser · bas = s'incliner · avant = frapper · arriere = reculer · tap = chanter
+//   haut = tenir tête (il te craint) · bas = apaiser (il t'aime) · tap = chanter (il t'aime) · avant = frapper · arriere = s'en aller
 import { NATURE } from './regions.js';
 
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,50 +18,68 @@ export function zoneDe(g, avant = 'neutre') {
 /** Aplomb du joueur : taille, bande, cornes, réputation. */
 export const prestance = (m, soutien = 0) => (0.78 + 0.11 * m.partie.terre.niveau) * (m.partie.social === 'solo' ? 1.22 : 0.88 + 0.1 * soutien) + m.st.panache + (m.partie.terre.heritage === 'chasseur' ? 0.12 : 0);
 
-export function ouvrir(m, b, { surprise = 0, epreuve = null, soutien = 0 } = {}) {
+/** file = ceux qui attendent derrière lui pour prendre sa place ; rancune = 0 à 4, ce qu'il a contre toi ; relais = la bagarre continue avec un autre. */
+export function ouvrir(m, b, { surprise = 0, epreuve = null, soutien = 0, file = [], agresseur = false, rancune = 0, relais = null } = {}) {
   const n = NATURE[b.espece], { joueur: j, st } = m, fauve = n.role === 'chasseur';
   // Le joueur est toujours à gauche : glisser vers la droite, c'est toujours avancer
   Object.assign(j, { vx: 0, vy: 0, tCharge: 0, sens: 1 }); Object.assign(b, { vx: 0, vy: 0, fuite: 0, sens: -1 });
-  const hostile = fauve || epreuve === 'duel' || b.cible === j || surprise > 0;
+  const hostile = fauve || epreuve === 'duel' || b.cible === j || surprise > 0 || !!relais;
   m.duel = {
-    b, n, t: 0, centre: { x: (j.x + b.x) / 2, y: (j.y + b.y) / 2 }, zone: 'neutre', depuis: 0, entree: null, gx: 0, gy: 0, pose: [0, 0], epreuve, soutien, combat: hostile, fauve,
-    coeur: epreuve ? (epreuve === 'ami' ? 12 : 0) : fauve ? 0 : borne(14 + 0.36 * b.c + (b.ami ? 36 : 0) - (surprise ? 20 : 0), 0, 58),
-    foudre: borne(0.5 * (b.k ?? 0) - (epreuve === 'duel' ? 10 : 0), 0, 45), garde: st.carapace, tFrappe: 0, parades: 0, coups: 0, danses: 0, pris: 0, serie: 0,
-    signe: null, dernier: null, suite: [], pause: 0.75, fin: null, tFin: 0, choix: null, secours: false, pardon: st.plumes, bouscule: false, patience: 3,
+    b, n, t: 0, centre: { x: (j.x + b.x) / 2, y: (j.y + b.y) / 2 }, zone: 'neutre', depuis: 0, entree: null, gx: 0, gy: 0, pose: [0, 0], epreuve, soutien, combat: hostile, fauve, file, agresseur, rancune, relais,
+    coeur: epreuve ? (epreuve === 'ami' ? 12 : 0) : fauve || rancune || relais ? 0 : borne(14 + 0.36 * b.c + (b.ami ? 36 : 0) - (surprise ? 20 : 0), 0, 58),
+    foudre: borne(0.5 * (b.k ?? 0) - (epreuve === 'duel' ? 10 : 0) + (relais ? 12 * relais.vaincus : 0), 0, 45), garde: relais ? relais.garde : st.carapace, tFrappe: 0, parades: 0, coups: 0, danses: 0, pris: 0, serie: 0,
+    signe: null, dernier: null, suite: [], pause: relais ? 0.5 : 0.75, fin: null, tFin: 0, choix: null, secours: relais?.secours ?? false, pardon: st.plumes, bouscule: false, patience: rancune ? 2 : 3,
   };
   const d = m.duel;
   if (epreuve === 'ami') d.suite = ['appel', n.special === 'danse' ? 'appel' : n.special];
-  evt(m, 'duel', { b, surprise, epreuve });
-  if (surprise) { d.zone = 'avant'; toucher(m, d, 1 + surprise, 'surprise'); d.suite = [d.coups && st.electrique ? 'ouverture' : 'attaque']; }
+  evt(m, 'duel', { b, surprise, epreuve, rancune, relais: !!relais, reste: file.length });
+  if (relais) d.suite = ['attaque'];
+  else if (surprise) { d.zone = 'avant'; toucher(m, d, 1 + surprise, 'surprise'); d.suite = [d.coups && st.electrique ? 'ouverture' : 'attaque']; }
   else if (st.electrique && hostile) { evt(m, 'zap', { x: b.x, y: b.y }); d.suite = ['ouverture']; d.etourdi = true; }
   else if (hostile && !d.suite.length) d.suite = ['menace'];
 }
 
-export const humeur = d => (d.combat ? (d.foudre >= 70 ? 'tremble' : 'hostile') : d.coeur >= 45 ? 'amical' : 'mefiant');
-const finir = (m, d, issue, t = 1.1) => { if (d.fin) return; d.fin = issue; d.tFin = t; d.signe = null; evt(m, 'issue', { issue, b: d.b }); };
+export const humeur = d => (d.combat ? (d.foudre >= 70 ? 'tremble' : 'hostile') : d.coeur >= 45 ? 'amical' : d.foudre > 24 && d.foudre > d.coeur + 12 ? 'impressionne' : 'mefiant');
+const finir = (m, d, issue, t = 1.1) => { if (d.fin) return; d.fin = issue; d.tFin = t; d.signe = null; evt(m, 'issue', { issue, b: d.b, rancune: d.rancune, reste: d.file.length }); };
 
 // ───────────── Ce que font tes gestes ─────────────
 
+const tendresse = (m, d, n) => { const { st, partie: p } = m; return n > 0 ? n * (d.fauve ? 0.4 : 1) * (p.terre.heritage === 'paisible' ? 1.18 : 1) * (st.plumes ? 1.12 : 1) * (d.combat ? 0.55 : 1) * (d.rancune ? 0.7 : 1) * (d.b.car === 'farceur' ? 1.1 : 1) * (d.n.deteste?.includes('viande') && !st.plantes ? 0.88 : 1) : n; };
+const frayeur = (d, n) => (n > 0 ? n * (d.b.car === 'timide' ? 1.3 : d.b.car === 'brave' ? 0.75 : 1) * (d.epreuve ? 0.8 : 1) : n);
+/** Ce que chaque attitude changerait, là, maintenant : [amitié, crainte] avant caractère. */
+function effets(m, d) {
+  const s = d.signe, n = d.n, r = rapport(m, d), menace = s.type === 'menace';
+  return {
+    haut: menace ? (r >= 0.8 ? [n.fier ? 11 : n.timide ? -8 : 0, (d.combat ? 15 : 21) * r] : [0, 5]) : [n.fier ? 8 : d.combat ? 0 : n.timide ? -10 : -4, (s.etourdi ? 20 : d.combat ? 12 : 16) * r],
+    bas: [n.fier ? -5 : n.timide ? 14 : 10, n.fier ? -9 : -4],
+    tap: [([8, 6, 4][s.chants ?? 0] ?? 0) + (d.soutien ? 1.5 : 0), 0],
+  };
+}
+/** Le même calcul, arrondi, pour l'afficher avant même que le joueur choisisse. */
+export function apercu(m) { const d = m.duel, e = effets(m, d); return Object.fromEntries(Object.entries(e).map(([z, [c, k]]) => [z, [Math.round(tendresse(m, d, c)), Math.round(frayeur(d, k))]])); }
+function prendre(m, d, z) { const [c, k] = effets(m, d)[z]; if (c) aimer(m, d, c); if (k && !d.fin) craindre(m, d, k); }
+
 function aimer(m, d, n) {
-  const { st, partie: p } = m, car = d.b.car;
-  if (n > 0) n *= (d.fauve ? 0.4 : 1) * (p.terre.heritage === 'paisible' ? 1.18 : 1) * (st.plumes ? 1.12 : 1) * (d.combat ? 0.55 : 1) * (car === 'farceur' ? 1.1 : 1) * (d.n.deteste?.includes('viande') && !st.plantes ? 0.88 : 1);
+  n = tendresse(m, d, n);
   d.coeur = borne(d.coeur + n, 0, 100);
   if (n > 0 && d.coeur >= 45 && d.combat && !d.fauve && d.epreuve !== 'duel') { d.combat = false; evt(m, 'calme', { b: d.b }); }
   evt(m, 'coeur', { n: Math.round(n) });
   if (d.coeur >= 100) finir(m, d, 'ami');
 }
 function craindre(m, d, n) {
-  const car = d.b.car; if (n > 0) n *= (car === 'timide' ? 1.3 : car === 'brave' ? 0.75 : 1) * (d.epreuve ? 0.8 : 1);
-  d.foudre = borne(d.foudre + n, 0, 100); evt(m, 'foudre', { n: Math.round(n) });
+  n = frayeur(d, n); d.foudre = borne(d.foudre + n, 0, 100); evt(m, 'foudre', { n: Math.round(n) });
   if (d.foudre >= 100) finir(m, d, 'soumis');
 }
-const rapport = (m, d) => borne(prestance(m, d.soutien) / d.n.prest, 0.4, 1.7);
+const rapport = (m, d) => borne(prestance(m, d.soutien) / (d.n.prest * (1 + 0.16 * d.file.length)), 0.4, 1.7); // bien entouré, on a moins peur
+export const quiGagne = m => rapport(m, m.duel);
+/** Ceux qui attendent leur tour ne restent pas les bras croisés : ils serrent les rangs et mordent dès qu'ils peuvent. */
+const renforts = d => Math.min(3, d.file.length);
 
 function toucher(m, d, k, res) {
   const { st, joueur: j } = m, b = d.b; d.tFrappe = 0.26; j.bouche = 1;
   if (!st.force) { craindre(m, d, 2); evt(m, 'coup', { res: 'mou', x: b.x, y: b.y, b }); return; }
   const premier = !d.combat, n = st.force * k * (1 + 0.28 * d.soutien);
-  if (premier) { d.combat = true; d.traitre = d.coeur >= 45 || d.epreuve === 'ami'; }
+  if (premier) { d.combat = true; d.traitre = d.coeur >= 45 || d.epreuve === 'ami'; if (!d.epreuve && !d.agresseur) { d.agresseur = true; m.alarmer?.(d); } }
   b.pv -= n; b.tMal = 0.35; d.coups++;
   aimer(m, d, d.n.fier ? -4 : premier ? -22 : -9); craindre(m, d, 3 + 3.2 * k);
   evt(m, 'coup', { res, n, x: b.x, y: b.y, b, premier });
@@ -80,7 +98,7 @@ function frapper(m, d) {
     if (reste < 0.24 && m.st.force) { toucher(m, d, 1.6, 'contre'); evt(m, 'contre', { x: d.b.x, y: d.b.y }); ouverture(m, d, true); } else { toucher(m, d, 0.35, 'pare'); }
     return;
   }
-  if (type === 'ouverture') { s.n++; s.fait = 'avant'; s.t = Math.min(s.t, s.duree - 0.75); const max = s.etourdi ? 3 : 2; toucher(m, d, s.n === 3 ? 1.35 : 1, s.n === max ? 'enchaine' : 'bien'); if (s.n >= max || !m.st.force) clore(m, d, 0.5); return; }
+  if (type === 'ouverture') { s.n++; s.fait = 'avant'; s.t = Math.min(s.t, s.duree - 0.75); const max = (s.etourdi ? 3 : 2) - +(d.file.length > 0); toucher(m, d, s.n === 3 ? 1.35 : 1, s.n === max ? 'enchaine' : 'bien'); if (s.n >= max || !m.st.force) clore(m, d, 0.5, d.file.length ? 'attaque' : null); return; }
   if (type === 'menace') { toucher(m, d, 1.15, 'bien'); clore(m, d, 0.55, 'attaque'); return; }
   if (d.combat) { toucher(m, d, 0.3, 'pare'); if (!d.fin && !d.suite.includes('attaque')) d.suite.unshift('attaque'); return; }
   // Un premier geste brusque pendant une politesse n'est qu'une maladresse ; le second est un coup bas
@@ -88,6 +106,13 @@ function frapper(m, d) {
   toucher(m, d, 1.4, 'traitre'); clore(m, d, 0.7, 'menace');
 }
 
+/** S'en aller : on quitte poliment une conversation ; une bagarre, il faut l'avoir vue venir, puis rompre deux fois. */
+function partir(m, d) {
+  if (!d.combat) { finir(m, d, 'partir', 0.7); return; }
+  if (d.epreuve === 'duel' || !d.parades) { craindre(m, d, -6); repondre(m, d, 'retenu'); clore(m, d, 0.45, 'attaque'); return; }
+  if (++d.serie >= 2) { finir(m, d, 'paix'); return; }
+  repondre(m, d, 'espace'); clore(m, d, 0.45);
+}
 function clore(m, d, pause = 0.5, suite = null) { if (d.fin) return; d.dernier = d.signe?.type ?? d.dernier; d.signe = null; d.pause = pause; d.pose = [0, 0]; if (suite) d.suite = [suite]; }
 const repondre = (m, d, res, txt) => evt(m, 'reponse', { res, txt, b: d.b });
 
@@ -99,8 +124,8 @@ function signer(m, d) {
   const h = humeur(d), n = d.n, sp = n.special && n.special !== 'danse' ? n.special : null; let t = d.suite.shift();
   if (!t && !d.combat && d.coeur >= 45 && (!d.danses || (d.dernier !== 'danse' && m.alea() < 0.5))) t = 'danse';
   if (!t) {
-    const P = { hostile: { attaque: 6, menace: d.fauve ? 1 : 2, ouverture: 0.8 }, tremble: { attaque: 1.6, menace: 1, ouverture: 3 }, mefiant: { menace: 2.2, appel: 3, ouverture: 1.6 }, amical: { appel: 3, ouverture: 1.2 } }[h];
-    if (sp && !d.combat) P[sp] = sp === 'offre' ? 2.4 : 2.8; if (sp === 'defi' && d.combat && !d.fauve) P.defi = 1.2;
+    const P = { hostile: { attaque: 6, menace: d.fauve ? 1 : 2, ouverture: 0.8 }, tremble: { attaque: 1.6, menace: 1, ouverture: 3 }, mefiant: { menace: 2.2, appel: 3, ouverture: 1.6 }, impressionne: { menace: 2.4, appel: 0.8, ouverture: 3 }, amical: { appel: 3, ouverture: 1.2 } }[h];
+    if (sp && !d.combat && h !== 'impressionne') P[sp] = sp === 'offre' ? 2.4 : 2.8; if (sp === 'defi' && d.combat && !d.fauve) P.defi = 1.2;
     if (d.dernier !== 'attaque') delete P[d.dernier]; t = tirer(m, P);
   }
   const T = n.tempo * (1 - 0.02 * m.partie.terre.niveau) * m.st.lecture, s = d.signe = { type: t, t: 0, duree: 1.9 * T, n: 0, tenu: {} };
@@ -117,6 +142,7 @@ function signer(m, d) {
 function preparer(m, d, s, duree) {
   const l = d.n.coups; s.coup = l[Math.floor(m.alea() * l.length)]; s.duree = duree; s.t = 0;
   s.suivants ??= d.n.role === 'chef' ? 1 + +(m.alea() < 0.45) : d.fauve ? +(m.alea() < 0.7) + +(m.alea() < 0.2 + 0.05 * m.partie.terre.niveau) : d.n.fier || d.b.vengeur ? +(m.alea() < 0.5) : 0;
+  if (!s.compte) { s.compte = true; s.suivants += renforts(d); } s.duree *= 1 - 0.05 * renforts(d); // à plusieurs, les coups s'enchaînent
   s.feinte = l.length > 1 && (d.n.role === 'chef' || d.n.fier || d.n.furtif) && m.alea() < 0.22 ? l[(l.indexOf(s.coup) + 1) % l.length] : null;
   d.pose = { haute: [-0.35, 1], basse: [-0.2, -1], charge: [-1, 0] }[s.coup];
 }
@@ -128,20 +154,17 @@ const SIGNES = {
     const fait = tap ? 'tap' : d.entree && d.entree !== 'neutre' ? d.entree : null;
     if (fait && s.t > 0.15) {
       if (fait === s.geste) { const vite = s.t < 0.95; aimer(m, d, (vite ? 14 : 11) * (d.n.role === 'clan' && d.n.region === 'prairie' ? 1.2 : 1)); repondre(m, d, vite ? 'parfait' : 'bien'); clore(m, d, 0.55); }
+      else if (fait === 'haut' && rapport(m, d) >= 0.8) { aimer(m, d, -6); craindre(m, d, 9 * rapport(m, d)); repondre(m, d, 'impressionne'); clore(m, d, 0.5); } // refuser de jouer et se dresser : ça aussi, ça impressionne
       else if (d.pardon) { d.pardon = false; repondre(m, d, 'pardon'); } else { aimer(m, d, -4); repondre(m, d, 'rate'); clore(m, d, 0.6); lasser(m, d); }
     } else if (s.t > s.duree) { aimer(m, d, -3); repondre(m, d, 'lent'); clore(m, d, 0.4); lasser(m, d); }
   },
-  menace(m, d, s, dt, tap) {
-    if (tap && !s.chant) { s.chant = true; aimer(m, d, d.combat ? 1 : 4); }
+  menace(m, d, s, dt) {
     if (d.zone !== 'neutre' && d.zone !== 'avant' && s.t > 0.2) {
       const z = d.zone, q = s.tenu[z] = (s.tenu[z] ?? 0) + dt; if (q < 0.75) return;
-      if (z === 'haut') {
-        const r = rapport(m, d);
-        if (r >= 0.8) { craindre(m, d, (d.combat ? 15 : 21) * r); if (d.n.fier) aimer(m, d, 11); else if (d.n.timide) aimer(m, d, -8); repondre(m, d, 'teteTenue'); clore(m, d, 0.5, d.combat || d.n.fier ? 'ouverture' : null); }
-        else { craindre(m, d, 5); repondre(m, d, 'pasImpressionne'); clore(m, d, 0.45, d.combat ? 'attaque' : null); }
-      } else if (z === 'bas') {
-        if (d.n.fier) { aimer(m, d, -5); craindre(m, d, -10); repondre(m, d, 'mepris'); clore(m, d, 0.5, d.combat ? 'attaque' : null); lasser(m, d); } else { aimer(m, d, d.n.timide ? 13 : 9); craindre(m, d, -5); repondre(m, d, 'apaise'); clore(m, d, 0.5, d.combat && !d.fauve ? 'ouverture' : null); }
-      } else { aimer(m, d, d.n.fier ? -6 : d.n.timide ? 12 : 5); craindre(m, d, -6); repondre(m, d, d.n.fier ? 'mepris' : 'espace'); clore(m, d, 0.5); if (d.n.fier) lasser(m, d); }
+      if (z === 'arriere') { partir(m, d); return; }
+      const ok = rapport(m, d) >= 0.8; prendre(m, d, z);
+      if (z === 'haut') { repondre(m, d, ok ? 'teteTenue' : 'pasImpressionne'); clore(m, d, 0.5, ok ? (d.combat || d.n.fier ? 'ouverture' : null) : d.combat ? 'attaque' : null); }
+      else if (d.n.fier) { repondre(m, d, 'mepris'); clore(m, d, 0.5, d.combat ? 'attaque' : null); lasser(m, d); } else { repondre(m, d, 'apaise'); clore(m, d, 0.5, d.combat && !d.fauve ? 'ouverture' : null); }
       return;
     }
     if (s.t > s.duree) { craindre(m, d, -6); repondre(m, d, 'fige'); clore(m, d, 0.35, d.combat ? 'attaque' : null); }
@@ -154,7 +177,7 @@ const SIGNES = {
     evt(m, 'impact', { coup: s.coup, ok, b });
     if (!ok) {
       if (d.garde) { d.garde = false; evt(m, 'bloque', { x: j.x, y: j.y }); }
-      else { j.pv = Math.max(0, j.pv - d.n.dg); j.tMal = 0.5; d.pris++; m.coupable = b.espece; craindre(m, d, -7); evt(m, 'mal', { x: j.x, y: j.y, joueur: true }); if (j.pv <= 0) { if (!m.secourir?.(d)) finir(m, d, 'perdu', 0.9); else ouverture(m, d, true); return; } if (j.pv <= 1 && m.secourir?.(d)) { ouverture(m, d, true); return; } }
+      else { j.pv = Math.max(0, j.pv - d.n.dg - +(d.file.length > 0)); j.tMal = 0.5; d.pris++; m.coupable = b.espece; craindre(m, d, -7); evt(m, 'mal', { x: j.x, y: j.y, joueur: true }); if (j.pv <= 0) { if (!m.secourir?.(d)) finir(m, d, 'perdu', 0.9); else ouverture(m, d, true); return; } if (j.pv <= 1 && m.secourir?.(d)) { ouverture(m, d, true); return; } }
     } else {
       d.parades++; evt(m, 'esquive', { res: parfait ? 'parfait' : 'bien', x: j.x, y: j.y });
       if (d.n.fier) aimer(m, d, 4);
@@ -162,18 +185,16 @@ const SIGNES = {
     }
     if (d.fauve && !m.st.force && d.parades >= 4) { finir(m, d, 'lasse'); return; }
     if (s.suivants > 0) { s.suivants--; preparer(m, d, s, Math.max(0.78, s.duree * 0.82)); evt(m, 'signe', { type: 'attaque', coup: s.coup, b }); return; }
-    d.dernier = 'attaque'; if (ok || m.alea() < 0.5) ouverture(m, d, false); else clore(m, d, 0.45);
+    const seul = !d.file.length; d.dernier = 'attaque'; if (seul ? ok || m.alea() < 0.5 : ok && m.alea() < 0.6) ouverture(m, d, false); else clore(m, d, seul ? 0.45 : 0.3, seul ? null : 'attaque');
   },
   ouverture(m, d, s, dt, tap) {
     if (tap && !s.fait) s.fait = 'tap';
-    if (tap && s.fait === 'tap') { aimer(m, d, ([8, 6, 4][s.chants] ?? 0) + (d.soutien ? 1.5 : 0)); s.chants++; evt(m, 'chante', { x: m.joueur.x, y: m.joueur.y }); s.t = Math.min(s.t, s.duree - 0.55); if (s.chants >= 3) clore(m, d, 0.4); return; }
+    if (tap && s.fait === 'tap') { prendre(m, d, 'tap'); s.chants++; evt(m, 'chante', { x: m.joueur.x, y: m.joueur.y }); s.t = Math.min(s.t, s.duree - 0.55); if (s.chants >= 3) clore(m, d, 0.4); return; }
     const z = d.zone;
     if (!s.fait && ['haut', 'bas', 'arriere'].includes(z)) {
       if ((s.tenu[z] = (s.tenu[z] ?? 0) + dt) < 0.42) return;
-      if (z === 'haut') { const r = rapport(m, d); craindre(m, d, (s.etourdi ? 20 : d.combat ? 12 : 16) * r); if (d.n.fier) aimer(m, d, 8); else if (!d.combat) aimer(m, d, d.n.timide ? -10 : -4); repondre(m, d, 'impressionne'); }
-      else if (z === 'bas') { aimer(m, d, d.n.fier ? -4 : 9); craindre(m, d, d.n.fier ? -8 : -3); repondre(m, d, d.n.fier ? 'mepris' : 'apaise'); }
-      else { aimer(m, d, d.n.timide ? 14 : d.n.fier ? -3 : 7); if (d.combat && d.parades > 0 && (d.epreuve !== 'duel') && ++d.serie >= 2) { finir(m, d, 'paix'); return; } repondre(m, d, 'espace'); }
-      clore(m, d, 0.45); return;
+      if (z === 'arriere') { partir(m, d); return; }
+      prendre(m, d, z); repondre(m, d, z === 'haut' ? 'impressionne' : d.n.fier ? 'mepris' : 'apaise'); clore(m, d, 0.45); return;
     }
     if (s.t > s.duree) clore(m, d, 0.25);
   },
@@ -212,7 +233,7 @@ const SIGNES = {
   },
 };
 
-/** Fait avancer le face-à-face. Renvoie l'issue quand tout est dit : ami, soumis, aterre, perdu, fuir, paix, lasse, ennui. */
+/** Fait avancer le face-à-face. Renvoie l'issue quand tout est dit : ami, soumis, aterre, perdu, fuir, partir, paix, lasse, ennui. */
 export function pasDuel(m, dt, e) {
   const d = m.duel, { joueur: j } = m, b = d.b, k = 1 - Math.exp(-7 * dt), ecart = j.r + b.r * 2.1;
   j.x += (d.centre.x - ecart / 2 - j.x) * k; b.x += (d.centre.x + ecart / 2 - b.x) * k; j.y += (d.centre.y - j.y) * k; b.y += (d.centre.y - b.y) * k;

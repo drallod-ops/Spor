@@ -19,14 +19,18 @@ export const ACTES = {
   epargner: { c: 9, k: 9, txt: n => `tu as épargné ${n}`, ragot: n => `tu tenais ${n} entre tes dents et tu l’as laissé partir` },
   partager: { c: 16, k: 3, txt: n => `tu as partagé ta chasse avec ${n}`, ragot: n => `tu as offert un festin à ${n}` },
   impressionner: { c: -2, k: 15, txt: n => `tu as fait plier ${n}`, ragot: n => `${n} en a perdu ses poils` },
-  frapper: { c: -9, k: 5, txt: n => `tu as frappé ${n}`, ragot: n => `tu as tapé sur ${n} sans raison` },
+  frapper: { c: -10, k: 5, txt: n => `tu as frappé ${n}`, ragot: n => `tu as tapé sur ${n} sans raison` },
+  tabasser: { c: -22, k: 14, txt: n => `tu as tabassé ${n}`, ragot: n => `tu as réduit ${n} en purée` },
+  assaut: { c: -27, k: 20, txt: n => `tu as attaqué ${n} en plein village`, ragot: n => `tu as piétiné le village pour attraper ${n}` },
   vaincre: { c: -12, k: 17, txt: n => `tu as battu ${n}`, ragot: n => `tu as plié ${n} en quatre` },
-  humilier: { c: -17, k: 16, txt: n => `tu as humilié ${n}`, ragot: n => `tu as fait la danse du ventre sur ${n}` },
+  humilier: { c: -26, k: 18, txt: n => `tu as humilié ${n}`, ragot: n => `tu as fait la danse du ventre sur ${n}` },
   croquer: { c: -34, k: 24, txt: n => `tu as croqué ${n}`, ragot: n => `tu as avalé ${n} tout rond, sans mâcher` },
   voler: { c: -15, k: 2, txt: n => `tu as volé ${n}`, ragot: n => `tu as tout pris à ${n}, même les cailloux` },
   trahir: { c: -45, k: 8, txt: n => `tu as trahi ${n}`, ragot: n => `tu as planté ${n} dans le dos` },
   fuir: { c: 0, k: -9, txt: n => `tu as détalé devant ${n}`, ragot: n => `tu courais si vite devant ${n} que tu as perdu ton ombre` },
   perdre: { c: 2, k: -12, txt: n => `${n} t’a mis une raclée`, ragot: n => `${n} t’a battu les yeux fermés` },
+  defendre: { c: 15, k: 3, txt: n => `tu as pris le parti de ${n}`, ragot: n => `tu as fait un rempart de ton corps à ${n}` },
+  rabrouer: { c: -11, k: 5, txt: n => `tu as rabroué ${n}`, ragot: n => `tu as chassé ${n} à coups de pied` },
   passif: { c: -7, k: -2, txt: n => `tu as regardé ${n} souffrir sans bouger`, ragot: n => `tu mangeais pendant que ${n} appelait à l’aide` },
   abandon: { c: -12, k: 0, txt: n => `tu as abandonné ${n}`, ragot: n => `tu as semé ${n} exprès` },
   pardon: { c: 20, k: 0, txt: n => `tu as demandé pardon à ${n}`, ragot: n => `tu as pleuré une rivière devant ${n}` },
@@ -37,8 +41,8 @@ export const ACTES = {
 // Coutumes : le même geste entre soi n'a pas le même sens partout
 const JUGE = {
   toupi: { danse: { c: 9, k: 0 }, petit: { c: 27, k: 0 } },
-  lumignon: { impressionner: { c: -8, k: 18 }, frapper: { c: -15, k: 9 }, amitie: { c: 13, k: 0 } },
-  grognac: { frapper: { c: 1, k: 6 }, vaincre: { c: 6, k: 17 }, impressionner: { c: 6, k: 14 }, fuir: { c: -8, k: -12 }, perdre: { c: 7, k: -4 }, partager: { c: 25, k: 4 }, epargner: { c: 13, k: 9 } },
+  lumignon: { impressionner: { c: -8, k: 18 }, frapper: { c: -16, k: 9 }, tabasser: { c: -30, k: 18 }, amitie: { c: 13, k: 0 } },
+  grognac: { frapper: { c: 1, k: 6 }, tabasser: { c: -6, k: 15 }, assaut: { c: -10, k: 20 }, vaincre: { c: 6, k: 17 }, impressionner: { c: 6, k: 14 }, fuir: { c: -8, k: -12 }, perdre: { c: 7, k: -4 }, partager: { c: 25, k: 4 }, epargner: { c: 13, k: 9 } },
   troquin: { voler: { c: -26, k: 2 }, cadeau: { c: 9, k: 0 }, service: { c: 19, k: 0 }, rendre: { c: 24, k: 2 } },
 };
 export const CARACTERES = {
@@ -56,7 +60,7 @@ export const phrase = (q, ragot = false) => ACTES[q.a][ragot ? 'ragot' : 'txt'](
 export const POP = { clan: 9, proie: 14, chasseur: 5 };
 export function nouveauxPeuples() {
   const P = {};
-  for (const [e, n] of Object.entries(NATURE)) if (POP[n.role]) P[e] = { c: n.role === 'clan' ? 4 : 0, k: 0, pop: POP[n.role], s: [], issue: null, faute: 0, amis: [], plies: [], cle: false, rang: 0 };
+  for (const [e, n] of Object.entries(NATURE)) if (POP[n.role]) P[e] = { c: n.role === 'clan' ? 4 : 0, k: 0, pop: POP[n.role], s: [], issue: null, faute: 0, amis: [], plies: [], cle: false, rang: 0, rancunes: [], garde: 0 };
   return P;
 }
 
@@ -75,6 +79,29 @@ export function apprendre(T, peuple, q, mult = 1) {
     while (P.s.length > 8) { let i = 0; const poids = o => Math.abs(ACTES[o.a].c) + Math.abs(ACTES[o.a].k) - (T.jour - o.j) * 3; P.s.forEach((o, j) => { if (poids(o) < poids(P.s[i])) i = j; }); P.s.splice(i, 1); }
   }
   return { c, k };
+}
+
+// ───────────── Rancune : le pardon se mérite ─────────────
+
+export const RANCUNES = ['', 'vexé', 'fâché', 'plein de rancune', 'humilié']; // 1 passe en une nuit ; au-delà, il faut des gestes
+export const rancune = (P, nom) => P?.rancunes?.find(r => r.n === nom) ?? null;
+/** Quelqu'un que tu as frappé sans raison t'en veut, plus ou moins fort. */
+export function envouloir(P, nom, g) {
+  if (!nom || !P?.rancunes) return; const r = rancune(P, nom);
+  if (r) r.g = Math.max(r.g, g); else if (P.rancunes.length < 12) P.rancunes.push({ n: nom, g, p: 0, c: 0 });
+  P.amis = P.amis.filter(n => n !== nom);
+}
+/** Un beau geste envers lui efface un cran. p = excuses, c = cadeau : une fois par jour chacun. Renvoie ce qu'il reste, ou null si le geste ne compte pas. */
+export function adoucir(P, nom, n = 1, cle = null, jour = 0) {
+  const r = rancune(P, nom); if (!r) return 0;
+  if (cle) { if (r[cle] === jour) return null; r[cle] = jour; }
+  if ((r.g -= n) <= 0) { P.rancunes = P.rancunes.filter(o => o !== r); return 0; }
+  return r.g;
+}
+/** Les peuples amis entre eux que tu as tous poussés à bout se liguent contre toi. */
+export function ligue(T) {
+  const l = ORDRE.map(r => REGIONS[r].clan).filter(e => { const P = T.peuples[e]; return P.pop > 2 && !P.issue && P.c <= -30; });
+  return l.filter(a => l.some(b => b !== a && affinite(a, b) > 0));
 }
 
 /** Comment un peuple se comporte avec toi. */
@@ -114,6 +141,7 @@ export function nouveauJour(T, alea = Math.random) {
     if (P.pop > 1 && P.pop < POP[N.role]) P.pop = Math.min(POP[N.role], P.pop + (N.role === 'proie' ? 2 : 1));
     P.c += ((P.issue === 'allie' ? 65 : 0) - P.c) * 0.05; P.k = Math.max(0, P.k - (P.k > 60 ? 7 : 5));
     if (N.role !== 'clan') continue;
+    P.rancunes = P.rancunes.filter(r => r.g > 1); P.garde = Math.max(0, P.garde - 1);
     if (P.issue === 'domine' && P.k < 34) { P.issue = null; P.plies = []; P.c = Math.min(P.c, -30); dire(90, `Les ${N.pl} n’ont plus peur de toi. Ils se révoltent !`, 'mauvais'); }
     else if (P.issue === 'allie' && P.c < 12) { P.issue = null; dire(85, `Les ${N.pl} rompent l’alliance. Trop, c’est trop.`, 'mauvais'); }
     else if (P.issue) { T.don = (T.don ?? 0) + (P.issue === 'allie' ? 10 : 16); dire(20, P.issue === 'allie' ? `Les ${N.pl} t’ont laissé un petit déjeuner.` : `Les ${N.pl} ont déposé leur tribut, tête basse.`, 'bon'); }
@@ -140,7 +168,8 @@ export function validerPeuples(d) {
     const o = d?.[e]; if (!o || typeof o !== 'object') continue; const p = P[e];
     p.c = nb(o.c, -100, 100, p.c); p.k = nb(o.k, 0, 100, 0); p.pop = Math.round(nb(o.pop, 0, POP[NATURE[e].role], p.pop)); p.faute = Math.round(nb(o.faute, 0, 4, 0)); p.cle = o.cle === true; p.rang = Math.round(nb(o.rang, 0, 3, 0)); p.amis = noms(o.amis); p.plies = noms(o.plies); if (Array.isArray(o.noms)) p.noms = noms(o.noms).slice(0, p.pop);
     p.issue = NATURE[e].role === 'clan' ? (p.pop <= 0 ? 'disparu' : ['allie', 'domine'].includes(o.issue) ? o.issue : null) : null;
-    p.s = (Array.isArray(o.s) ? o.s : []).map(validerActe).filter(Boolean).slice(0, 8);
+    p.s = (Array.isArray(o.s) ? o.s : []).map(validerActe).filter(Boolean).slice(0, 8); p.garde = Math.round(nb(o.garde, 0, 3, 0));
+    p.rancunes = (Array.isArray(o.rancunes) ? o.rancunes : []).filter(r => typeof r?.n === 'string').slice(0, 12).map(r => ({ n: r.n.slice(0, 20), g: Math.round(nb(r.g, 1, 4, 1)), p: Math.round(nb(r.p, 0, 1e6, 0)), c: Math.round(nb(r.c, 0, 1e6, 0)) }));
   }
   return P;
 }

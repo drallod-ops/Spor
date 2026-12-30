@@ -145,7 +145,7 @@ export function reactions(u, P) {
   /** Les conseils arrivent quand on en a besoin, jamais tous à la fois. */
   function conseils() {
     if (attente && o.t > attente.t && !o.monde.duel && !o.monde.mort) { const { f } = attente; attente = null; f(); return; }
-    const m = o.monde, p = o.partie, j = m.joueur, s = p.terre.temps, st = m.st, a = id => m.boutons?.includes(id); if (m.duel || m.prise || m.mort || m.final) { if (m.final) conseil('r-final', 'Les chefs sont tous là. Salue tes alliés, et réponds à ceux qui t’en veulent.'); return; }
+    const m = o.monde, p = o.partie, j = m.joueur, s = p.terre.temps, st = m.st, a = id => m.boutons?.includes(id), chant = T.peutChanter(m); o.montrerChant(chant); if (m.duel || m.prise || m.mort || m.final) { if (m.final) conseil('r-final', 'Les chefs sont tous là. Salue tes alliés, et réponds à ceux qui t’en veulent.'); return; }
     conseil('r-marcher', tactile ? 'La terre ferme, enfin ! Glisse ton pouce gauche pour marcher.' : 'La terre ferme, enfin ! Marche avec les flèches du clavier.');
     if (s > 5) conseil('r-manger', st.plantes ? 'Va sur un buisson pour manger ses baies. Fonce dans un arbre pour faire tomber ses fruits !' : 'Suis la flèche brune : elle mène au troupeau le plus proche.');
     if (s > 12) conseil('r-bond', tactile ? 'Touche à droite pour bondir.' : 'Barre d’espace pour bondir.');
@@ -163,7 +163,7 @@ export function reactions(u, P) {
     const porte = m.terrain.passages.find(q => dist(q, j) < 12); if (porte) conseil('r-passage', `Au bout de ce chemin : ${REGIONS[porte.vers].article}. Continue à pied pour y aller !`);
     const hote = m.betes.find(b => b.visite && !b.fini && dist(b, j) < 9); if (hote) conseil('r-visite', `${hote.nom} est ${un(hote.espece)} en visite chez ses voisins. Ce que tu fais ici, ${hote.n.f ? 'elle' : 'il'} le racontera chez ${hote.n.f ? 'elle' : 'lui'}.`);
     if (a('inviter')) conseil('r-inviter', 'Un ami peut t’accompagner pour la journée, et se battre à tes côtés.');
-    const chant = T.peutChanter(m); if (chant && s > 20) conseil('r-evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.'); o.montrerChant(chant);
+    if (chant && s > 20) conseil('r-evoluer', 'Assez d’ADN pour évoluer ! Chante pour trouver un partenaire.');
     if (j.pv <= 2 && j.pv < j.pvMax) conseil('r-blesse', 'Plus beaucoup de cœurs. Mange un peu, ou va dormir à ta tanière.');
   }
   return { ...R, conseils };

@@ -68,7 +68,7 @@ export function ecranTerre(o) {
 
   function camera(m, dt) {
     const j = m.joueur, d = m.duel, k = v => (dt ? 1 - Math.exp(-v * dt) : 1), face = d?.b ?? (m.choix?.type === 'aterre' ? m.choix.b : null); let b;
-    if (face) { const x = d ? d.centre : { x: (j.x + face.x) / 2, y: (j.y + face.y) / 2 }, gros = max(1, (face.r + j.r * 1.05) / 2.3); b = { x: x.x, y: x.y, s: H * 0.212 / gros, hz: H * 0.19, d: 9 }; b.h = H * 0.485 / b.s; }
+    if (face) { const x = d ? d.centre : { x: (j.x + face.x) / 2, y: (j.y + face.y) / 2 }, haute = max(...[face, j].map(q => (S.squelette(cle(q))?.haut ?? 0) * q.r)), gros = max(1, (face.r + j.r * 1.05) / 2.3, haute * 0.4); /* la tête du plus grand reste sous les messages */ b = { x: x.x, y: x.y, s: H * 0.212 / gros, hz: H * 0.19, d: 9 }; b.h = H * 0.485 / b.s; }
     else {
       const pres = m.prise || m.danse || m.choix, s = pres ? H * 0.15 : max(H * 0.0975, L * 0.04) / m.st.vue;
       b = { x: j.x + j.vx * (m.prise ? 0.32 : 0.24) + (m.prise ? 0 : j.sens * 0.7), y: j.y + j.vy * 0.12, s, hz: H * 0.2, d: pres ? 11 : 14, h: H * 0.47 / s };

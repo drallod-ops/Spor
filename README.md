@@ -8,10 +8,11 @@ Sur iPhone : ouvrir le lien dans Safari, bouton Partager, puis « Sur l'écran d
 
 Quatre façons de jouer : algues ou viande, seule ou en bande. Un carnivore traque des proies qui l'entendent venir ; un herbivore se cache, broute et conquiert des jardins gardés. Pour évoluer, il faut chanter, trouver un partenaire et pondre.
 
-Ensuite, la terre ferme et ses quatre régions, chacune tenue par une espèce à charmer ou à dominer, jusqu'au Grand Rassemblement.
+Ensuite, la terre ferme. On façonne son corps (quatre pattes, debout, coureur ou six pattes), puis on explore quatre régions reliées par des chemins. Chacune a son paysage, son danger et un peuple à charmer ou à dominer, jusqu'au Grand Rassemblement.
 
-- **Face-à-face** : l'autre annonce son geste, on répond du pouce. Vers le haut, on impressionne ; vers le bas, on apaise ; vers l'avant, on frappe ; vers l'arrière, on esquive ; toucher en rythme, c'est chanter.
-- **Rapports sociaux** : chaque habitant a un prénom, un caractère, une confiance et une crainte. Il se souvient de ce qu'il a vu et le raconte aux autres ; on peut rattraper une rumeur avant qu'elle n'arrive au village.
+- **Face-à-face** : l'autre annonce son geste, on répond du pouce. Vers le haut, on tient tête ; vers le bas, on apaise ; vers l'avant, on frappe ; vers l'arrière, on esquive ou on s'en va ; toucher en rythme, c'est chanter.
+- **Rapports sociaux** : chaque habitant a un prénom, un caractère, une confiance et une crainte. Il se souvient de ce qu'il a vu et le raconte aux autres ; on peut rattraper une rumeur avant qu'elle n'arrive au village. Il garde rancune aussi : le pardon se mérite.
+- **Villages** : ils se défendent. La sentinelle sonne l'alarme, les habitants se relaient, le chef est bien gardé, et des peuples amis entre eux peuvent se liguer.
 - **Conséquences** : alliés, vassaux, ennemis ou disparus, les espèces croisées ne seront pas les mêmes dans la suite de l'aventure.
 
 ## Où en est le jeu

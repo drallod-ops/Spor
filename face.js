@@ -176,7 +176,7 @@ export function surFace(u) {
       if (s.type === 'attaque') danger(m, d, s);
       else if (s.type === 'appel') { if (aide) montrer(s.geste, reste); else { const [X, Y] = u.S.vue(d.b.x + 0.35, d.b.y, haut(d.b) * 0.96); anneau(X, Y - 46, 37, reste, reste > 0.35 ? CREME : ROUGE, 4); } }
       else if (libre(d)) { // les mêmes gestes, les mêmes mots, partout ; et ce que chacun changerait
-        const e = apercu(m), sortie = !d.combat ? 'S’en aller' : d.epreuve === 'duel' ? null : d.parades ? `Rompre ${d.serie + 1}/2` : 'Esquive d’abord';
+        const e = apercu(m), sortie = !d.combat ? 'S’en aller' : d.epreuve === 'duel' ? null : d.parades ? `S’en aller ${d.serie + 1}/2` : 'Esquive d’abord';
         rosace(d, { haut: ['eclair', 'Tenir tête', OR, t('haut'), e.haut], bas: ['coeur', 'Apaiser', ROSE, t('bas'), e.bas], arriere: sortie && ['fleche', sortie, d.combat && !d.parades ? '#b9b3cc' : '#bfe6ff', t('arriere')], avant: m.st.force > 0 && ['griffe', 'Frapper', ROUGE, 0, e.avant], tap: s.type === 'ouverture' && ['note', 'Chanter', CREME, 0, e.tap] }, reste);
       }
       else ({ danse, regard, defi, offre: s => offre(m, d, s) })[s.type]?.(s);

@@ -4,7 +4,7 @@ import * as Son from './son.js';
 import { NATURE, ORDRE, REGIONS, affinite } from './regions.js';
 import { ACTES, HUMEUR_CLAN, RANCUNES, SEUIL_AMI, SEUIL_CRAINTE, attitude, effet, phrase, reglee } from './social.js';
 
-const { abs, max, min, round } = Math;
+const { abs, max, min, round } = Math, lerp = (a, b, k) => a + (b - a) * k;
 const maj = s => s.replace(/^./, l => l.toUpperCase());
 
 export function panneaux(u) {
@@ -37,7 +37,7 @@ export function panneaux(u) {
     const etat = { allie: 'Vos peuples sont alliés. Chaque matin, ils te laissent un petit déjeuner.', domine: 'Ils t’obéissent et paient un tribut chaque matin. Sous 34 de crainte, ils se révoltent.', disparu: 'Leur village est vide.' }[P.issue];
     const souvenirs = [...P.s].sort((a, b) => b.j - a.j || abs(ACTES[b.a].c) - abs(ACTES[a.a].c)).slice(0, 5).map(q => { const e = effet(R.clan, q); return el('li', { className: e.c > 2 ? 'bon' : e.c < -2 ? 'mauvais' : '' }, el('small', { textContent: q.j === T0.jour ? 'Aujourd’hui' : `Jour ${q.j}` }), maj(phrase(q)) + (q.x > 1 ? ` (${q.x} fois)` : '')); });
     ouvrir('carnet', el('div', { className: 'clans' }, ...ORDRE.map(q => portrait(q, q === r))),
-      el('div', { className: 'col' }, el('h2', { textContent: `Les ${N.pl}` }), el('p', { className: `etat ${at}`, textContent: HUMEUR_CLAN[at] }), mesure('c', 'Confiance', P.c, SEUIL_AMI), mesure('k', 'Crainte', P.k, SEUIL_CRAINTE), etat && p_(etat), ligues && el('p', { className: 'etat hostile', textContent: `Ligués contre toi avec les ${ligues}. Fais la paix avec l’un des deux pour casser la ligue.` }), colere, E && liste('Pour en faire des alliés', E.ami), E && liste('Ou pour les faire plier', E.duel)),
+      el('div', { className: 'col' }, el('h2', { textContent: `Les ${N.pl}` }), el('p', { className: `etat ${at}`, textContent: HUMEUR_CLAN[at] }), mesure('c', 'Confiance', P.c, SEUIL_AMI), mesure('k', 'Crainte', P.k, SEUIL_CRAINTE), etat && p_(etat), ligues && el('p', { className: 'etat hostile', textContent: `Ligués contre toi avec les ${ligues}. Fais la paix avec l’un d’eux pour casser la ligue.` }), colere, E && liste('Pour en faire des alliés', E.ami), E && liste('Ou pour les faire plier', E.duel)),
       el('div', { className: 'col' }, el('p', { className: 'coutume', textContent: R.coutume }),
         el('div', { className: 'gouts' }, el('span', { textContent: 'Aiment' }), ...N.aime.slice(0, 7).map(g => image(g, 24))), N.deteste.length ? el('div', { className: 'gouts' }, el('span', { textContent: 'Détestent' }), ...N.deteste.map(g => image(g, 24))) : null,
         el('p', { className: 'liens', textContent: [L.amis && `Amis des ${L.amis}.`, L.rivaux && `Fâchés avec les ${L.rivaux}.`].filter(Boolean).join(' ') }),
@@ -47,7 +47,7 @@ export function panneaux(u) {
 
   // ───────────── Carte ─────────────
 
-  const PAYS = { prairie: [20, 50], bois: [50, 17], crocs: [80, 50], marais: [50, 83] }; // placés comme sur le terrain : on passe de l'un à l'autre à pied
+  const PAYS = { prairie: [46, 132, 'bas'], bois: [115, 30, 'cote'], crocs: [184, 132, 'haut'], marais: [115, 234, 'cote'] }; // placés comme sur le terrain : on passe de l'un à l'autre à pied
   /** À gauche, la région vue du ciel : où tu es, où aller. À droite, le pays : qui est ami avec qui. */
   function carte() {
     const m = o.monde, T0 = o.partie.terre, ter = m.terrain, j = m.joueur, fond = u.S.plan, W = fond.width, H = fond.height, k = W / ter.L, but = T.objectif(m), t = el('canvas', { width: W, height: H, role: 'img', 'aria-label': `Carte : ${m.R.nom}. Objectif : ${but.txt}` }), c = t.getContext('2d');
@@ -55,20 +55,20 @@ export function panneaux(u) {
     const tete = (e, x, y, r) => pion(x, y, r, '#cfeae6', () => { const i = u.visage(e, u.VISAGE[humeurDe(T.peuple(m, e) ?? { pop: 1, c: 0, k: 0 })]); if (i) { c.save(); c.beginPath(); c.arc(x, y, r - 2, 0, 7); c.clip(); c.drawImage(i, x - r, y - r, r * 2, r * 2); c.restore(); } });
     c.drawImage(fond, 0, 0); const V = ter.village, C = ter.carrefour, N = NATURE[m.R.clan];
     for (const a of ter.arbres) if (a.geant && a.n) u.picto(m.R.fruits[0], a.x * k, (a.y - 3) * k, 40, 0, c);
-    for (const q of ter.passages) { const x = q.x * k + q.dx * 14, y = q.y * k + q.dy * 14; pion(x, y, 22, '#ffd257', () => u.picto('fleche', x, y, 36, Math.atan2(-q.dy, -q.dx) + Math.PI / 2, c)); nom(REGIONS[q.vers].nom, q.dx ? x + q.dx * (u.mesurer(REGIONS[q.vers].nom, 23) / 2 + 32) : x, q.dx ? y + 8 : y + (q.dy > 0 ? 50 : -32), 23, '#ffe9a8'); }
+    for (const q of ter.passages) { const x = q.x * k + q.dx * 14, y = q.y * k + q.dy * 14; pion(x, y, 22, '#ffd257', () => u.picto('fleche', x, y, 36, Math.atan2(-q.dy, -q.dx) + Math.PI / 2, c)); nom(REGIONS[q.vers].nom, x, y + (q.dy > 0 ? 50 : -32), 23, '#ffe9a8'); }
+    u.picto('taniere', T0.taniere.x * k, T0.taniere.y * k + 14, 19, 0, c); nom('Ta tanière', T0.taniere.x * k, T0.taniere.y * k + 38, 21); if (ter.arene) nom('Arène', ter.arene.x * k, ter.arene.y * k - 16, 21);
     tete(m.R.clan, V.x * k, V.y * k, 34); nom(`Village des ${N.pl}`, V.x * k, V.y * k + 62); if (!m.final) { tete('commere', C.x * k, C.y * k, 25); nom('La Commère', C.x * k, C.y * k + 50, 21); }
-    u.picto('taniere', T0.taniere.x * k, T0.taniere.y * k + 14, 19, 0, c); nom('Ta tanière', T0.taniere.x * k, T0.taniere.y * k + 38, 21); if (ter.arene) nom('Arène', ter.arene.x * k, ter.arene.y * k + 10, 21);
     const perdue = o.partie.perdue; if (perdue?.r === m.region) pion(perdue.x * k, perdue.y * k, 14, '#ff9fc0');
     if (but.cible && ![V, ...ter.passages].includes(but.cible)) { const x = but.cible.x * k, y = but.cible.y * k; pion(x, y, 21, but.urgent ? '#ffd257' : '#ffd0e4', () => u.picto(but.g, x, y + (but.g === 'coquille' ? 8 : 0), 32, 0, c)); }
     const X = j.x * k, Y = j.y * k; c.beginPath(); c.moveTo(X, Y + 4); c.lineTo(X - 15, Y - 26); c.lineTo(X + 15, Y - 26); c.closePath(); c.fillStyle = c.strokeStyle = '#1d2450'; c.lineWidth = 10; c.lineJoin = 'round'; c.stroke(); c.fillStyle = '#ff6b5e'; c.fill(); pion(X, Y - 38, 19, '#ff6b5e'); pion(X, Y - 38, 8, '#fff'); nom('Toi', X, Y - 68, 26, '#ffe9a8');
 
     // Le pays : des traits roses entre amis, des pointillés entre fâchés, en rouge entre ligués
-    const L2 = 440, F = el('canvas', { width: L2, height: L2, role: 'img', 'aria-label': ORDRE.map(r => { const l = liens(REGIONS[r].clan); return `${NATURE[REGIONS[r].clan].pl}${l.amis ? `, amis des ${l.amis}` : ''}${l.rivaux ? `, fâchés avec les ${l.rivaux}` : ''}`; }).join('. ') }), g = F.getContext('2d'); g.lineCap = 'round';
+    const F = el('canvas', { width: 460, height: 528, role: 'img', 'aria-label': ORDRE.map(r => { const l = liens(REGIONS[r].clan); return `${NATURE[REGIONS[r].clan].pl}${l.amis ? `, amis des ${l.amis}` : ''}${l.rivaux ? `, fâchés avec les ${l.rivaux}` : ''}`; }).join('. ') }), g = F.getContext('2d'); g.scale(2, 2); g.lineCap = 'round';
     ORDRE.forEach((a, i) => { for (const b of ORDRE.slice(i + 1)) {
-      const A = REGIONS[a].clan, B = REGIONS[b].clan, v = affinite(A, B), ligue = T0.ligue.includes(A) && T0.ligue.includes(B) && v > 0, [x0, y0] = PAYS[a].map(q => q * L2 / 100), [x1, y1] = PAYS[b].map(q => q * L2 / 100), x = (x0 + x1) / 2, y = (y0 + y1) / 2; if (v >= 0 && v < 0.15 && !ligue) continue;
-      for (const [coul, w] of [['#1d2450', 13], [ligue ? '#ff5a4a' : v > 0 ? '#ff8fb5' : '#b9b3cc', 7]]) { g.strokeStyle = coul; g.lineWidth = w; g.setLineDash(v < 0 ? [2, 19] : []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } g.setLineDash([]); u.picto(ligue ? 'griffe' : v > 0 ? 'coeur' : 'brise', x, y, 54, 0, g);
+      const A = REGIONS[a].clan, B = REGIONS[b].clan, v = affinite(A, B), ligue = T0.ligue.includes(A) && T0.ligue.includes(B) && v > 0, [x0, y0] = PAYS[a], [x1, y1] = PAYS[b], q = v < 0 ? 0.5 : x0 === 115 ? 0.35 : 0.65, x = lerp(x0, x1, q), y = lerp(y0, y1, q); if (v >= 0 && v < 0.15 && !ligue) continue;
+      for (const [coul, w] of [['#1d2450', 7], [ligue ? '#ff5a4a' : v > 0 ? '#ff8fb5' : '#b9b3cc', 3.5]]) { g.strokeStyle = coul; g.lineWidth = w; g.setLineDash(v < 0 ? [1, 10] : []); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } g.setLineDash([]); u.picto(ligue ? 'griffe' : v > 0 ? 'coeur' : 'brise', x, y, 27, 0, g);
     } });
-    const pays = el('div', { className: 'pays' }, F, ...ORDRE.map(r => { const q = PAYS[r], P = T0.peuples[REGIONS[r].clan], vu = T0.vues.includes(r), e = el('div', { className: 'lieu', style: `left:${q[0]}%;top:${q[1]}%` }, portrait(r, r === m.region), el('b', { textContent: REGIONS[r].nom }), el('small', { textContent: T0.ligue.includes(REGIONS[r].clan) ? 'Ligués contre toi' : vu ? HUMEUR_CLAN[humeurDe(P)] : 'Terre inconnue' })); return e; }));
+    const pays = el('div', { className: 'pays' }, F, ...ORDRE.map(r => { const q = PAYS[r], P = T0.peuples[REGIONS[r].clan], vu = T0.vues.includes(r), e = el('div', { className: `lieu ${q[2]}`, style: `left:${q[0]}px;top:${q[1]}px` }, portrait(r, r === m.region), el('div', {}, el('b', { textContent: REGIONS[r].nom }), el('small', { textContent: T0.ligue.includes(REGIONS[r].clan) ? 'Ligués contre toi' : vu ? HUMEUR_CLAN[humeurDe(P)] : 'Terre inconnue' }))); return e; }));
     ouvrir('plan', el('div', { className: 'region-plan' }, el('h2', { textContent: m.R.nom }), t), el('div', { className: 'col' }, pays, el('p', { className: 'legende' }, image('coeur', 18), 'amis entre eux', image('brise', 18), 'fâchés')), croix());
   }
 

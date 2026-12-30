@@ -79,7 +79,7 @@ export function creerMonde(partie, alea = Math.random) {
   m.commere = creerBete(m, 'commere', ter.carrefour.x + 1.6, ter.carrefour.y - 0.8); m.commere.poste = { x: m.commere.x, y: m.commere.y };
   if (P.pop > 1 && !P.issue && NATURE[R.clan].marchand) chaineDeTrocs(m);
   for (const q of T.vengeurs.filter(q => q.r === T.region)) { const b = creerBete(m, q.e, borne(m.joueur.x + 24, 6, L - 6), borne(m.joueur.y + 10, 6, H - 6), { nom: q.n, vengeur: q.pour }); b.pv = b.pvMax = b.n.pv + 2; b.r *= 1.1; }
-  recevoir(m); peupler(m); for (let i = 0; i < 9; i++) semer(m);
+  recevoir(m); peupler(m); for (let i = 0; i < 9; i++) semer(m); liguer(m); // la rumeur a couru pendant la nuit
   return m;
 }
 
@@ -809,11 +809,13 @@ function raconter(m, b, vu = false) {
   for (const o of m.betes) if (o !== b && o.role === 'clan' && o.espece === b.espece && !o.enfant) { o.c = borne(o.c + d.c * 0.6, -100, 100); o.k = borne(o.k + d.k * 0.6, 0, 100); if (!o.emo && dist(o, b) < 6) emouvoir(o, d.c > 2 ? 'content' : d.c < -2 ? 'colere' : 'surpris', d.c > 2 ? 'note' : 'exclam', 1.5); }
   retentir(T, q); evt(m, 'rumeur', { b, q, ...d, vu, ragot: bavard, avocat: avocat || null }); verifier(m);
 }
+/** Des peuples amis entre eux, et tous fâchés contre toi, s'allient ; la ligue tombe dès que l'un d'eux se calme. */
+function liguer(m) { const T = m.partie.terre, l = ligue(T); if (l.length && !T.ligue.length) evt(m, 'ligue', { l }); if (!l.length && T.ligue.length) evt(m, 'finLigue', { l: T.ligue }); T.ligue = l; }
 /** Prévient quand l'opinion du clan bascule ou que le chef est prêt à te recevoir. */
 function verifier(m) {
   if (m.final) return; const P = peuple(m), at = attitude(P), pret = chefPretPour(m);
   if (m.at && at !== m.at && P.pop > 0) evt(m, 'attitude', { at, avant: m.at }); m.at = at;
-  const T = m.partie.terre, l = ligue(T); if (l.length && !T.ligue.length) evt(m, 'ligue', { l }); if (!l.length && T.ligue.length) evt(m, 'finLigue', { l: T.ligue }); T.ligue = l;
+  liguer(m);
   if (pret && pret !== m.pret) { evt(m, 'chefPret', { type: pret }); if (m.chef) emouvoir(m.chef, pret === 'ami' ? 'content' : 'colere', 'couronne2', 5); } m.pret = pret;
 }
 /** Pendant un face-à-face, le clan fait cercle et réagit. */

@@ -62,11 +62,11 @@ export function reactions(u, P) {
     perduAmi({ b, q }) { Son.jouer('mort'); u.pluie(b, 'brise', 5); dire(`${b.nom} a vu que ${phrase(q)}. Votre amitié est finie.`, { urgent: true, visage: visage('colere', b.espece) }); },
 
     // Le village se défend
-    halte({ b }) { if (!vu(b)) return; Son.voix(b.espece, 'menace'); Son.jouer('alerte'); mot('Halte !', sur(b, 0.7), ROUGE, 28, null, 1.4); conseil('r-halte', 'Depuis ta dernière attaque, le village monte la garde. Éloigne-toi, ou la sentinelle sonnera l’alarme !', true); },
+    halte({ b }) { if (!vu(b)) return; Son.voix(b.espece, 'menace'); Son.jouer('alerte'); mot('Halte !', sur(b, 1.6), ROUGE, 28, null, 1.4); conseil('r-halte', 'Depuis ta dernière attaque, le village monte la garde. Éloigne-toi, ou la sentinelle sonnera l’alarme !', true); },
     alarme({ b }) { Son.jouer('cor'); u.secouer(0.7); u.onde(b, 9, ROUGE); dire(`L’alarme sonne ! Tous les ${clan().pl} accourent.`, { urgent: true, visage: visage('colere') }); conseil('r-alarme', 'Ils se relaient contre toi, sans te laisser souffler. Quitte le village et tiens-toi loin : ils finiront par rentrer.'); },
     finAlarme() { dire('L’alarme se tait. Ils rentrent chez eux… mais personne n’a oublié.'); },
-    gardes({ b, chef }) { Son.voix(b.espece, 'menace'); mot('Pas touche au chef !', sur(b, 0.9), ROUGE, 26, null, 1.6); conseil('r-gardes', `${b.nom} se jette devant ${chef.n.nom}. Il faut passer tous ses gardes pour l’atteindre.`, true); },
-    relais({ b }) { Son.voix(b.espece, 'attaque'); mot(`${maj(nom(b))} prend le relais !`, { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 26, null, 1.6); conseil('r-relais', 'Ils se battent l’un après l’autre, et tu gardes tes blessures. « Filer » est parfois le plus malin.'); },
+    gardes({ b, chef }) { Son.voix(b.espece, 'menace'); conseil('r-gardes', `${b.nom} se jette devant ${chef.n.nom}. Il faut passer tous ses gardes pour l’atteindre.`, true) || mot('Pas touche au chef !', { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 26, null, 1.6); },
+    relais({ b }) { Son.voix(b.espece, 'attaque'); conseil('r-relais', `${maj(nom(b))} prend le relais, et tu gardes tes blessures ! « Filer » est parfois le plus malin.`, true) || mot(`${maj(nom(b))} prend le relais !`, { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 26, null, 1.6); },
     coupDeForce() { dire(`Tu as pris le village de force. Les ${clan().pl} obéissent, mais ils te détestent.`, { urgent: true, visage: visage('colere') }); },
     abandon({ b, combat }) { if (combat && b.role !== 'chasseur') conseil('r-filer', 'Filer sauve ta peau, mais on te craint un peu moins.'); },
 
@@ -79,7 +79,7 @@ export function reactions(u, P) {
     passage({ vers }) { Son.jouer('fouette'); T.traverser(o.partie, vers); u.entrer(null, null, true); },
 
     // À chaque région son danger
-    gronde() { Son.jouer('gronde'); u.secouer(1); mot('Cavalcade !', { X: u.L / 2, Y: u.H * 0.3 }, ROUGE, 32, null, 2); conseil('r-gronde', 'La terre gronde : un troupeau affolé arrive ! Sors vite de la bande rouge. Les rôdeurs, eux, se feront piétiner…', true); },
+    gronde() { Son.jouer('gronde'); u.secouer(1); mot('Cavalcade !', { X: u.L / 2, Y: u.H * 0.44 }, ROUGE, 32, null, 2); conseil('r-gronde', 'La terre gronde : un troupeau affolé arrive ! Sors vite de la bande rouge. Les rôdeurs, eux, se feront piétiner…', true); },
     heurte({ x, y, par }) { Son.jouer('mal'); navigator.vibrate?.(40); u.secouer(1.4); u.eclats({ x, y, z: 0.9 }, '#ff6f7d', 14, 4.5); mot(par ? 'Piétiné !' : 'Bing !', sur(o.monde.joueur), ROUGE, 28); },
     pietine({ x, y, b }) { if (!vu(b)) return; Son.jouer('coup'); u.eclats({ x, y, z: 0.7 }, '#fff3c0', 10, 4); mot('Aplati !', { x, y, z: 1.6 }, OR, 22); },
     eboulis() { Son.jouer('gronde'); u.secouer(0.8); conseil('r-eboulis', 'Des pierres tombent ! Écarte-toi des ombres. Un cri près des falaises les fait tomber aussi : sers-t’en contre un rôdeur.', true); },

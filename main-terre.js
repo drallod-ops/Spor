@@ -44,7 +44,7 @@ export function ecranTerre(o) {
   async function entrer(nouvelles = null, cellule = null, marche = false) {
     const p = o.partie, R = REGIONS[p.terre.region];
     if (!S) { S = creerScene($('scene')); if (!S) return o.impossible(); }
-    o.aller('nuit'); $('nuit').classList.toggle('aube', !!cellule); await rideau(cellule ? 'La terre ferme' : p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, cellule ? 'Respire un grand coup…' : marche ? R.devise : `Jour ${p.terre.jour}`);
+    o.aller('nuit'); o.taire(true); $('nuit').classList.toggle('aube', !!cellule); await rideau(cellule ? 'La terre ferme' : p.terre.rassemblement && p.terre.region === 'prairie' ? 'Le Grand Rassemblement' : R.nom, cellule ? 'Respire un grand coup…' : marche ? R.devise : `Jour ${p.terre.jour}`);
     if (o.partie !== p) { lever(); return; } // on a quitté entre-temps
     if (p.perdue && !Number.isFinite(p.perdue.x)) p.perdue = null;
     o.monde = T.creerMonde(p); acteurs = new WeakMap(); taille(L, H); peindre(o.monde); remise(); camera(o.monde, 0);
@@ -185,7 +185,7 @@ export function ecranTerre(o) {
     const nage = b.eau && !m.duel && !(b.tCharge > 0) ? 1 : 0; q.eau = abs(nage - (q.eau ?? nage)) < 0.02 ? nage : q.eau + (nage - q.eau) * min(1, dt * 6);
     if (b === m.joueur) { q.alpha = b.cachee && !m.duel ? 0.62 : b.protege && !m.duel && !m.choix && !m.final && sin(o.t * 16) > 0.3 ? 0.72 : 1; q.lampe = 1; }
     else if (b.role === 'chasseur' && !b.cible && !b.emo && m.terrain.sol(b.x, b.y) === 'haute' && m.duel?.b !== b) q.alpha = m.st.oreilles ? 0.85 : 0.3; // tapi dans l'herbe : il faut de bonnes oreilles
-    q.voile = (q.voile ?? 0) + (+!!(m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y + 0.3) - (q.voile ?? 0)) * min(1, dt * 9); q.alpha *= 1 - q.voile; // en face-à-face, personne ne passe devant
+    q.voile = (q.voile ?? 0) + (+!!(m.duel && b !== m.joueur && b !== m.duel.b && b.y > m.duel.centre.y - 0.25) - (q.voile ?? 0)) * min(1, dt * 9); q.alpha *= 1 - q.voile; // en face-à-face, personne ne passe devant
     animer(q.a, M, e, dt); return q;
   }
 
@@ -241,9 +241,9 @@ export function ecranTerre(o) {
     if (!q) return; const j = m.joueur, [X, Y, s, d] = S.vue(q.x, q.y, 1), dedans = d > 3 && X > 40 && X < L - 40 && Y > 30 && Y < H - 24;
     if (dedans) { if (fort && dist(q, j) > 3.4) { const h = (S.squelette(cle(q))?.haut ?? 1.2) * (q.r > 3 ? 1.6 : q.r ?? 1), y = max(96, S.vue(q.x, q.y, h + 1.1)[1] - 12) + sin(o.t * 5) * 4; c.globalAlpha = 0.95; c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X - 10, y - 12); c.lineTo(X + 10, y - 12); c.lineTo(X, y + 2); c.closePath(); c.stroke(); c.fill(); c.globalAlpha = 1; } return; }
     const a = Math.atan2((q.y - j.y) * 0.62, q.x - j.x), rx = L / 2 - o.marges.x - 34, haut = 66, by = H - 40, cy = (haut + by) / 2, k = min(rx / abs(cos(a) || 1e-6), (by - haut) / 2 / abs(sin(a) || 1e-6)); let x = L / 2 + cos(a) * k, y = cy + sin(a) * k;
-    const bouton = $('b-chant').hidden ? 150 : 210; if (y > H - bouton && x > L - 270) { y = H - bouton - 10; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
+    const bouton = $('b-chant').hidden ? 150 : 210; if (y > H - bouton - 10 && x > L - 270) { y = H - bouton - 10; x = min(x, L - o.marges.x - 34); } // jamais sous les boutons
     if (x < L * 0.4 && y > H - 90) y = H - 90;
-    for (const [X2, Y2] of reperes) if (abs(X2 - x) < 40 && abs(Y2 - y) < (fort ? 56 : 40)) y = Y2 - (fort ? 58 : 42); reperes.push([x, y]); // jamais deux flèches l'une sur l'autre
+    const sens = y > 170 ? -1 : 1; for (const [X2, Y2] of reperes) if (abs(X2 - x) < 40 && abs(Y2 - y) < (fort ? 56 : 40)) y = Y2 + sens * (fort ? 58 : 42); reperes.push([x, y]); // jamais deux flèches l'une sur l'autre
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = coul; c.strokeStyle = ENCRE; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.arc(0, 0, 18, 0.55, PI * 2 - 0.55); c.lineTo(28, 0); c.closePath(); c.stroke(); c.fill(); c.restore();
     if (typeof icone === 'string') picto(icone, x, y + (PIEDS_AU_SOL.has(icone) ? 9 : 0), 22); else icone(x, y);
     if (fort) ecrire(`${round(dist(q, j))} m`, x, y + 34, 12);
@@ -283,7 +283,7 @@ export function ecranTerre(o) {
     const but = T.objectif(m), Tn = p.terre.taniere, alerte = m.betes.filter(b => b.role === 'chasseur' && (b.cible?.joueur || b.cible?.allie));
     for (const b of alerte) if (b.cible.role === 'petit') fleche(m, b, '#ff8f6b', 'larme'); else if (b.cible === j || m.st.alerte) fleche(m, b, '#ff6b5e', 'exclam');
     if (m.st.alerte) for (const b of m.betes) if (b.role === 'chasseur' && !b.cible && dist(b, j) < 26) fleche(m, b, '#ffb0a0', 'oeil');
-    for (const b of m.betes) if (b.ligue && !b.fini && !b.part) fleche(m, b, '#ff6b5e', 'griffe');
+    fleche(m, m.betes.filter(b => b.ligue && !b.fini && !b.part).sort((a, b) => dist(a, j) - dist(b, j))[0], '#ff6b5e', 'griffe');
     if (p.perdue?.r === m.region) fleche(m, p.perdue, '#ff9fc0', (x, y) => c.drawImage(vignette(p.perdue.piece), x - 14, y - 14, 28, 28));
     if (m.capsule && (p.terre.heritage === 'malin' || dist(m.capsule, j) < 24)) fleche(m, m.capsule, '#ffe9a8', 'coquille');
     if (j.pv <= 2 && !m.final) fleche(m, Tn, '#e9c79a', 'taniere');

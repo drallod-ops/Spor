@@ -123,7 +123,7 @@ for (const k of ['musique', 'bruits']) {
 libelles();
 
 function entrer(cellule) {
-  particules = []; annonces.length = 0; taire(); hudVu = ''; expression = null; secousse = 0;
+  particules = []; taire(true); hudVu = ''; expression = null; secousse = 0;
   if (surTerre()) { if (!monde?.terrain) monde = null; terre.entrer(null, cellule); return; }
   if (partie.fini) return debarquer(); // déjà terminée : direction la terre ferme
   monde = S.creerMonde(partie); Son.ambiance(partie.niveau); recadrer();
@@ -141,9 +141,9 @@ function annoncer(txt, q = {}) {
   if (q.urgent) finAnnonce = 0;
   if ((q.urgent || annonces.length < 4) && !annonces.some(a => a.txt === txt)) annonces[q.urgent ? 'unshift' : 'push']({ txt, t, ...q });
 }
-const taire = () => { fixee = false; finAnnonce = 0; };
+const taire = tout => { fixee = false; finAnnonce = 0; if (tout) annonces.length = 0; };
 /** Conseil donné une seule fois. S'il y a déjà du monde, il attend son tour. */
-function conseil(cle, txt, urgent) { if (partie.vus.includes(cle) || (!urgent && annonces.length > 1)) return; partie.vus.push(cle); annoncer(txt, { urgent, garde: true }); }
+function conseil(cle, txt, urgent) { if (partie.vus.includes(cle) || (!urgent && annonces.length > 1)) return false; partie.vus.push(cle); annoncer(txt, { urgent, garde: true }); return true; }
 function defiler() {
   if (fixee || t < finAnnonce) return;
   // En plein face-à-face, seuls les messages urgents s'affichent ; les autres attendent, et les vieux s'effacent
@@ -229,7 +229,7 @@ const REACTIONS = {
   pouet(e) { if (vu(e)) Son.jouer('pouet'); },
   soin() { Son.jouer('soin'); texte(monde.joueur.x, monde.joueur.y - monde.U, '♥', '#ff8f9b'); },
   chant(e) {
-    Son.jouer('chant'); expression = ['content', 1.2]; annonces.length = 0; taire();
+    Son.jouer('chant'); expression = ['content', 1.2]; taire(true);
     for (const k of [0.45, 0.75, 1.1]) particules.push({ x: e.x, y: e.y, vx: 0, vy: 0, onde: 11 * monde.U * k, coul: '#ffb3d1', t: 1.1 });
     conseil('chant', 'Quelqu’un a répondu ! Suis le cœur. Attention, les chasseurs aussi ont entendu.');
   },

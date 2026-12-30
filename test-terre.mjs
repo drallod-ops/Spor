@@ -117,6 +117,14 @@ for (const cas of ['personne', 'temoin', 'silence']) {
   m = aller('crocs'); j = m.joueur; const g = m.terrain.falaises[0]; placer(j, g, 0, 4); m.betes[0].pv = 5; placer(m.betes[0], j, 3, 1); vus = attendre(m, 3, () => ({ ...rien, cri: true })); assert.ok(vus.some(e => e.t === 'eboulis') && vus.some(e => e.t === 'pietine'), 'un cri fait tomber les pierres sur l’ennemi');
   m = aller('marais'); j = m.joueur; m.betes = []; const e = m.terrain.eaux[0]; placer(j, e); m.terrain.feuilles = []; attendre(m, 1, () => ({ x: 1, y: 0 })); assert.ok(j.eau && Math.hypot(j.vx, j.vy) < 3.5, 'on nage, lentement'); m.terrain.feuilles = [{ x: j.x, y: j.y, r: 3 }]; T.pas(m, dt, rien); assert.ok(!j.eau, 'au sec sur un nénuphar');
 }
+// Quelle que soit la carte tirée au sort, tout se rejoint à pied depuis l'arrivée
+for (const r of ORDRE) for (let g = 1; g < 4; g++) {
+  const { p } = nouvelle('viande', 'solo', 40 + g); p.terre.graine = g * 7717; if (r !== 'prairie') T.traverser(p, r); const m = T.creerMonde(p, hasard(g)), ter = m.terrain, q = 0.75, N = 2 * ter.L, vus = new Set(), pile = [[Math.round(p.terre.x * 2), Math.round(p.terre.y * 2)]];
+  const libre = (x, y) => x > 2.8 && x < ter.L - 2.8 && y > 2.8 && y < ter.H - 2.8 && ter.solides.every(s => Math.hypot(x - s.x, y - s.y) > s.r + q) && (ter.nage || ter.eaux.every(e => Math.hypot((x - e.x) / (e.a + q), (y - e.y) / (e.b + q)) > 1));
+  while (pile.length) { const [i, k] = pile.pop(), c = k * N + i; if (vus.has(c) || !libre(i / 2, k / 2)) continue; vus.add(c); pile.push([i + 1, k], [i - 1, k], [i, k + 1], [i, k - 1]); }
+  const atteint = (o, d) => { for (let x = -d; x <= d; x += 0.5) for (let y = -d; y <= d; y += 0.5) if (Math.hypot(x, y) <= d && vus.has(Math.round((o.y + y) * 2) * N + Math.round((o.x + x) * 2))) return true; return false; };
+  for (const [nom, l, d] of [['le chef', [m.chef], 2], ['la Commère', [m.commere], 2], ['la tanière', [p.terre.taniere], 2.5], ['un passage', ter.passages, 2], ['un buisson', ter.buissons, 2.2], ['un géant', ter.arbres.filter(a => a.geant), 3.5]]) for (const o of l) assert.ok(atteint(o, d), `${r}, carte ${g} : ${nom} (${o.x.toFixed(0)}, ${o.y.toFixed(0)}) hors d’atteinte`);
+}
 // Trahir un ami : tout le clan se ferme, les autres peuples l'apprennent, et il faut se racheter
 {
   const { m, p, j } = nouvelle('viande', 'solo', 11, 'cornes'), P = p.terre.peuples.toupi, b = m.betes.find(b => b.role === 'clan'); P.issue = 'allie'; P.c = 70; b.ami = true; P.amis = [b.nom];

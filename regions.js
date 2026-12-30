@@ -144,7 +144,7 @@ export function creerTerrain(region, graine) {
     return T.hautes.some(z => Math.hypot(x - z.x, (y - z.y) / 0.8) < z.r) ? 'haute' : 'herbe';
   };
   const pose = (t, x, y, k = 1, plus = {}) => { const e = { t, x, y, k, m: hasard() < 0.5 ? -1 : 1, ...plus }; T.decor.push(e); return e; };
-  const loinDe = (x, y, d) => T.decor.every(q => Math.abs(q.x - x) > d || Math.hypot(q.x - x, q.y - y) > d + (q.gros ?? 0));
+  const loinDe = (x, y, d) => T.decor.every(q => Math.abs(q.x - x) > d + (q.gros ?? 0) || Math.hypot(q.x - x, q.y - y) > d + (q.gros ?? 0));
   // Vu d'ici, un grand arbre au sud d'un chemin cacherait ceux qui y marchent
   const masque = (x, y) => T.chemins.some(c => versSegment(x, y - 3.6, c.pts) < 2.9);
   const lieux = [C.village, C.carrefour, C.taniere, C.arrivee, C.arene, ...T.passages, ...T.passages.map(p => ({ x: p.ax, y: p.ay }))].filter(Boolean), calme = (x, y, d) => lieux.every(p => Math.hypot(x - p.x, y - p.y) > (p.r ?? 2.5) + d);

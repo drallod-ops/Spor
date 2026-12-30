@@ -41,7 +41,7 @@ vec4 oeil(vec2 p){
  float cerne=smoothstep(.86-w,.86+w,r); col=mix(col,mix(encre,peau*.62,c*.72),cerne);
  return vec4(col,1.)*bord(r-1.+w*.5,w); }
 
-// Bouche : v_a = ouverture, sourire, dents, langue
+// Bouche : v_a = ouverture, sourire, dents (1 crocs, 0,5 un peu de tout, -1 molaires), langue
 vec4 bouche(vec2 p){
  float w=max(fwidth(p.x),fwidth(p.y))*1.2, ou=max(v_a.x,0.), s=v_a.y, x2=min(p.x*p.x,1.); vec3 encre=v_t.rgb;
  float y0=s*(.24-.5*x2), a=sqrt(max(0.,1.-x2)), hu=y0-ou*.18*a, hb=y0+ou*(.6+.1*s)*a, dans=min(p.y-hu,hb-p.y), larg=.95-abs(p.x);
@@ -51,8 +51,10 @@ vec4 bouche(vec2 p){
  vec3 col=encre; vec3 fond=mix(vec3(.36,.05,.13),vec3(.6,.11,.19),clamp((p.y-hu)/max(.05,hb-hu),0.,1.));
  float in_=bord(-min(dans,larg*2.),w); col=mix(col,fond,in_);
  vec2 l=(p-vec2(.08,hb-.16*ou))/vec2(.56,.42*ou+.05); col=mix(col,mix(vec3(1.,.5,.52),vec3(1.,.68,.66),smoothstep(.2,-.6,l.y)),in_*bord((length(l)-1.)*.4,w)*step(.0,v_a.w));
- float dn=max(v_a.z,0.); if(dn>.02&&ou<.14){ vec2 cr=p-vec2(.34,y0+.03); float tri=max(abs(cr.x)*1.9+cr.y-.3,-cr.y); res=max(res,vec4(encre,1.)*bord(tri-.09,w)); float tq=bord(tri,w); res=mix(res,vec4(1.,.985,.93,1.),tq); }
+ float dn=max(v_a.z,0.), mo=max(-v_a.z,0.); if(dn>.02&&ou<.14){ vec2 cr=(p-vec2(.34,y0+.03))/(.55+.45*dn); float tri=max(abs(cr.x)*1.9+cr.y-.3,-cr.y); res=max(res,vec4(encre,1.)*bord(tri-.09,w)); float tq=bord(tri,w); res=mix(res,vec4(1.,.985,.93,1.),tq); }
  if(dn>.02){ float k=abs(fract(p.x*2.6+.5)-.5)*2., hd=hu+dn*(.16+.34*(1.-k))*min(1.,ou*2.4)*a, hc=hb-dn*(.10+.22*k)*min(1.,ou*2.4)*a; col=mix(col,vec3(1.,.985,.93),in_*max(bord(p.y-hd,w),bord(hc-p.y,w))); }
+ if(mo>.02&&ou<.14){ vec2 q=abs(p-vec2(.3,y0+.17))-vec2(.2,.12); float d=max(q.x,q.y); res=max(res,vec4(encre,1.)*bord(d-.09,w)); res=mix(res,vec4(1.,.985,.93,1.),bord(d,w)*(1.-bord(abs(p.x-.3)-.03,w))); }
+ if(mo>.02||dn>.02&&dn<.8){ float g=min(1.,ou*2.4)*a, d=max(p.y-hu-.3*g*(1.-dn),0.), e=max(hb-.2*g-p.y,0.), s=abs(fract(p.x*2.4)-.5); col=mix(col,vec3(1.,.985,.93)*(1.-.3*step(.45,s)),in_*max(bord(d-.001,w)*step(dn,.02),bord(e-.001,w))); }
  vec4 fin=vec4(col,1.)*max(trait,plein); return fin+res*(1.-fin.a); }
 
 void main(){ int m=v_code.x; vec4 c; float add=v_fx.y;

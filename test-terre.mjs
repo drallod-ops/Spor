@@ -20,16 +20,31 @@ const placer = (b, o, x = 0, y = 0) => Object.assign(b, { x: o.x + x, y: o.y + y
 // À l'arrivée et à la tanière, aucun arbre ne bouche la vue
 for (const r of ORDRE) for (let g = 1; g <= 12; g++) { const C = creerTerrain(r, g * 7919); for (const p of [C.arrivee, C.taniere]) assert(!C.decor.some(e => e.t.startsWith('arbre') && Math.abs(e.x - p.x) < 3 && e.y > p.y && e.y < p.y + 7), `${r} ${g} : vue bouchée`); }
 
-// Sortie de l'eau : chaque pièce a sa version terrestre, rien ne se perd ; un fichier trafiqué ne casse rien
+// Sortie de l'eau : la bouche change, l'armure reste, ce qui servait à nager tombe et est remboursé ; un fichier trafiqué ne casse rien
 {
   const p = S.nouvellePartie('Test', 'viande');
-  p.niveau = 5; p.corps.pieces = ['trompe', ...Object.keys(S.PIECES).slice(6)].map(id => ({ id, a: 1, r: 0.5 })); p.debloque = Object.keys(S.PIECES);
-  const n = p.corps.pieces.length; T.debarquer(p, hasard(1));
-  assert.equal(p.corps.pieces.length, n + 2, 'toutes les pièces, plus deux paires de pattes'); assert.ok(p.corps.pieces.every(q => S.PIECES2[q.id])); assert.ok(p.debloque.includes('cornes') && !p.debloque.includes('bras'));
+  p.niveau = 5; p.adn = 7; p.corps.pieces = ['trompe', 'grandsyeux', 'cils', 'epine', 'carapace', 'carapace'].map(id => ({ id, a: 1, r: 0.5 })); p.debloque = Object.keys(S.PIECES);
+  assert.deepEqual(T.debarquer(p, hasard(1)), ['trompe', 'cils', 'epine', 'carapace']);
+  assert.deepEqual(p.corps.pieces.map(q => q.id), ['gourmande', 'grandsyeux', 'carapace', 'petitespattes', 'petitespattes']); assert.equal(p.adn, 7 + 20 + 30 + 40); assert.ok(p.debloque.includes('cornes') && !p.debloque.includes('bras'));
+  for (const [pieces, bouche] of [[['ventouse'], 'molaires'], [['machoires'], 'crocs'], [['machoires', 'ventouse'], 'gourmande']]) { const q = S.nouvellePartie('x', 'algues', 'bande'); q.corps.pieces = pieces.map(id => ({ id, a: 0, r: 0.5 })); T.debarquer(q, hasard(1)); assert.equal(q.corps.pieces[0].id, bouche); assert.ok(q.adn >= 90, 'de quoi se faire un corps'); }
   const relue = S.valider(JSON.parse(JSON.stringify(p))); assert.deepEqual(relue.corps, p.corps); assert.deepEqual(relue.terre.peuples, p.terre.peuples);
   const sale = S.valider({ ...JSON.parse(JSON.stringify(p)), corps: { pieces: [{ id: 'flagelle' }, { id: '__proto__' }] }, terre: { v: 2, niveau: 99, region: 'constructor', heritage: 'toString', graine: 'x', petits: 1e9, equipe: 'x', peuples: { toupi: { c: 1e9, k: NaN, pop: -4, s: [{ a: '__proto__', e: 'toupi' }] } }, echos: [null], vengeurs: [{ e: 'zz' }], dettes: 3, x: Infinity } });
-  assert.deepEqual(sale.corps.pieces.map(q => q.id), ['bec', 'petitespattes']); assert.equal(sale.terre.niveau, 5); assert.equal(sale.terre.region, 'prairie'); assert.equal(sale.terre.heritage, 'paisible'); assert.equal(sale.terre.peuples.toupi.c, 100); assert.deepEqual(sale.terre.vengeurs, []);
+  assert.deepEqual(sale.corps.pieces.map(q => q.id), ['molaires', 'petitespattes', 'petitespattes']); assert.equal(sale.terre.niveau, 5); assert.equal(sale.terre.region, 'prairie'); assert.equal(sale.terre.heritage, 'paisible'); assert.equal(sale.terre.peuples.toupi.c, 100); assert.deepEqual(sale.terre.vengeurs, []);
   attendre(T.creerMonde(sale, hasard(1)), 5);
+}
+// Silhouettes et échanges de pièces : une seule bouche, autant de pattes que la silhouette en veut, et pas un ADN de perdu
+{
+  const { p } = nouvelle('algues', 'solo'), l = p.corps.pieces, ids = () => p.corps.pieces.map(q => q.id).sort(), valeur = () => p.adn + p.corps.pieces.reduce((s, q) => s + S.prix(p, q.id), 0); p.adn = 200; const avant = valeur();
+  assert.deepEqual(S.acheter(p, S.P2('gourmande')), { i: 0 }); assert.equal(l.filter(q => S.estBouche(q.id)).length, 1); assert.deepEqual(S.acheter(p, S.P2('gourmande')), { non: 'deja' }); assert.ok(!S.retirer(p, 0), 'toujours une bouche');
+  const i = l.findIndex(q => q.u === 3); assert.deepEqual(S.acheter(p, S.P2('longuespattes'), i), { i }); assert.equal(l[i].u, 3, 'la nouvelle paire prend la place de l’ancienne'); assert.ok(S.dresser(p, 'debout')); assert.deepEqual(ids(), ['gourmande', 'longuespattes', 'petitsyeux'], 'on garde les meilleures pattes');
+  assert.ok(S.dresser(p, 'six')); assert.deepEqual(p.corps.pieces.filter(q => S.estPatte(q.id)).map(q => q.u), S.POSTURES.six.pattes); assert.ok(S.retirer(p, p.corps.pieces.findIndex(q => q.id === 'longuespattes'))); assert.equal(p.corps.pieces.filter(q => q.id === 'petitespattes').length, 3);
+  assert.equal(valeur(), avant); p.adn = 0; assert.deepEqual(S.acheter(p, S.P2('cornes')), { non: 'adn', manque: 30 }); while (p.corps.pieces.length < S.capacite(p)) p.corps.pieces.push(S.P2('plumes')); assert.equal(S.acheter(p, S.P2('petitsyeux')).non, 'place'); S.dresser(p, 'debout'); while (p.corps.pieces.length < S.capacite(p)) p.corps.pieces.push(S.P2('plumes')); assert.ok(!S.dresser(p, 'quatre'), 'pas de place pour des pattes en plus');
+}
+// Une partie d'avant les silhouettes : bouches converties, rien de perdu, et l'éditeur s'ouvrira une fois
+{
+  const { p } = nouvelle('algues', 'solo'), v2 = (...ids) => { const q = JSON.parse(JSON.stringify(p)); q.adn = 5; q.terre.v = 2; delete q.terre.atelier; delete q.corps.posture; q.corps.pieces = ids.map(([id, u]) => ({ id, u, v: 0 })); return S.valider(q); };
+  const a = v2(['bec', 6], ['petitsyeux', 5], ['cornes', 5.1], ['petitespattes', 0.4], ['longuespattes', 2.7]); assert.deepEqual(a.corps.pieces.map(q => q.id), ['molaires', 'petitsyeux', 'cornes', 'petitespattes', 'longuespattes']); assert.deepEqual([a.adn, a.corps.posture, a.terre.atelier, a.terre.v], [5, 'quatre', false, 3]); assert.deepEqual(S.valider(JSON.parse(JSON.stringify(a))), a, 'convertie une seule fois');
+  assert.equal(v2(['trompe', 6], ['petitespattes', 1]).corps.pieces[0].id, 'gourmande'); const b = v2(['bec', 6], ['crocs', 6], ['grossespattes', 1], ['longuespattes', 2], ['ressorts', 3], ['petitespattes', 3.5]); assert.equal(b.corps.pieces[0].id, 'gourmande'); assert.equal(b.corps.posture, 'six'); assert.equal(b.corps.pieces.length, 4);
 }
 // Une partie de la première version de la terre ferme reprend là où elle en était
 {

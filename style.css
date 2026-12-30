@@ -197,6 +197,7 @@ body[data-phase="2"] #b-chant { left: auto; right: var(--d); bottom: calc(var(--
 .piece small { font-size: 13px; margin-top: auto; }
 .piece .helice { width: 13px; height: 15px; vertical-align: -3px; }
 .piece.cher { opacity: .5; }
+.piece[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--encre); }
 .piece.secret { background: #efe5cd; justify-content: center; font-size: 13px; }
 .piece.secret b { font-size: 24px; }
 .couleurs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 3px; }

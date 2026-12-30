@@ -1,7 +1,7 @@
 // Un joueur robot pour les essais : il se promène, mange, parle et se bat à peu près comme quelqu'un.
 import * as T from './terre.js';
 import { PARADE } from './duel.js';
-import { PIECES2, capacite } from './sim.js';
+import { P2, acheter, estPatte, prix } from './sim.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const DOIGT = { haut: { x: 0, y: 1 }, bas: { x: 0, y: -1 }, avant: { x: 1, y: 0 }, arriere: { x: -1, y: 0 }, droite: { x: 1, y: 0 }, gauche: { x: -1, y: 0 } };
@@ -78,6 +78,9 @@ export function robot(but = 'ami', adresse = 0.85, alea = Math.random) {
 /** Le robot s'achète ce qui l'aide, comme on le ferait dans l'éditeur. */
 export function ameliorer(m) {
   const p = m.partie; let n = 0;
-  for (const id of ['cornes', 'grossespattes', 'plumes', 'queue', 'longuespattes', 'carapace', 'bras', 'grandsyeux']) if (p.debloque.includes(id) && !p.corps.pieces.some(q => q.id === id) && p.corps.pieces.length < capacite(p)) { const prix = PIECES2[id].cout * (p.social === 'bande' ? 1.5 : 1); if (p.adn >= prix + 30) { p.adn -= prix; p.corps.pieces.push({ id, u: PIECES2[id].u, v: PIECES2[id].v }); n++; } }
+  for (const id of ['cornes', 'grossespattes', 'plumes', 'queue', 'longuespattes', 'carapace', 'bras', 'grandsyeux']) {
+    const l = p.corps.pieces, i = l.findIndex(q => q.id === 'petitespattes');
+    if (p.debloque.includes(id) && !l.some(q => q.id === id) && !(estPatte(id) && i < 0) && p.adn >= prix(p, id) + 30 && !acheter(p, P2(id), i).non) n++;
+  }
   if (n) T.naitre(m); return n;
 }

@@ -1,5 +1,5 @@
 // La terre ferme : quatre régions, la cueillette, la chasse et la vie des clans. Règles sans affichage (voir test-terre.mjs).
-import { P2, PIECES2, DE_BASE2, VERS_TERRE, MODES, PRIX_CHANT, capacite, estBouche, estPatte, styleDominant } from './sim.js';
+import { P2, PIECES, PIECES2, DE_BASE2, VERS_TERRE, MODES, PRIX_CHANT, camper, capacite, estBouche, estPatte, styleDominant } from './sim.js';
 import { REGIONS, ORDRE, NATURE, PASSAGES, NOMS_BANDE, CHOSES, L, H, affinite, creerTerrain, clanDe } from './regions.js';
 import { CARACTERES, COMBIEN, SEUIL_AMI, SEUIL_CRAINTE, adoucir, apprendre, attitude, effet, envouloir, famine, ligue, nouveauJour, nouveauxPeuples, perte, rancune, reglee, retentir } from './social.js';
 import { ouvrir, pasDuel, prestance, zoneDe } from './duel.js';
@@ -15,35 +15,35 @@ export const SEUILS2 = [90, 200, 340, 520, 760];
 export const tailleBande = p => (p.social === 'bande' ? Math.min(5, p.terre.niveau + 1) : 0);
 const PETITS = ['Pitchoune', 'Bouton', 'Miette', 'Puce', 'Biquet', 'Pépin', 'Crevette', 'Noisette'];
 
-/** Sortie de l'eau : chaque pièce prend sa forme terrestre et s'installe à sa place. */
+/** Sortie de l'eau : la bouche devient une bouche de terre, les yeux et l'armure restent, tout ce qui servait à nager tombe et est remboursé. Renvoie ce qui tombe. */
 export function debarquer(p, alea = Math.random) {
-  const heritage = styleDominant(p);
-  p.phase = 2;
-  p.corps.pieces = p.corps.pieces.map(q => P2(VERS_TERRE[q.id]));
-  p.corps.pieces.push(P2('petitespattes', 0.8), P2('petitespattes', 3));
+  const heritage = styleDominant(p), a = id => p.corps.pieces.some(q => q.id === id), l = p.corps.pieces, garde = l.filter((q, i) => VERS_TERRE[q.id] === q.id && l.findIndex(o => o.id === q.id) === i), tombe = l.filter(q => !garde.includes(q)).map(q => q.id), prix = MODES[p.social].prix;
+  p.phase = 2; p.corps.posture = 'quatre';
+  p.corps.pieces = [P2(a('trompe') || (a('machoires') && a('ventouse')) ? 'gourmande' : a('machoires') ? 'crocs' : 'molaires'), ...garde.map(q => P2(q.id))]; camper(p.corps);
+  p.adn = Math.max(p.adn + tombe.filter(id => !estBouche(id)).reduce((s, id) => s + PIECES[id].cout * prix, 0), 60 * prix); // de quoi se faire un vrai corps de terre
   p.corps.forme = [...p.corps.forme.slice(0, 5), 1];
   p.debloque = Object.keys(PIECES2).filter(id => DE_BASE2.includes(id) || p.debloque.some(v => VERS_TERRE[v] === id));
   p.terre = nouvelleTerre(alea, heritage);
   p.bande = p.social === 'bande' ? 2 : 0; p.terre.equipe = NOMS_BANDE.slice(0, p.bande).map(nom => ({ nom, loy: 70 }));
-  p.perdue = null; p.pret = p.fini = false;
+  p.perdue = null; p.pret = p.fini = false; return tombe;
 }
 export function nouvelleTerre(alea, heritage) {
   const graine = 1 + Math.floor(alea() * 1e9), A = creerTerrain('prairie', graine).arrivee;
-  return { v: 2, niveau: 1, croissance: 0, temps: 0, jour: 1, region: 'prairie', graine, taniere: null, tanieres: {}, x: A.x, y: A.y, pv: null, petits: 0, equipe: [], heritage, peuples: nouveauxPeuples(), echos: [], dettes: [], vengeurs: [], invites: [], ligue: [], poursuite: 0, vues: ['prairie'], gardes: [], porte: null, don: 0, amadouee: false, rassemblement: false, final: null };
+  return { v: 3, atelier: false, niveau: 1, croissance: 0, temps: 0, jour: 1, region: 'prairie', graine, taniere: null, tanieres: {}, x: A.x, y: A.y, pv: null, petits: 0, equipe: [], heritage, peuples: nouveauxPeuples(), echos: [], dettes: [], vengeurs: [], invites: [], ligue: [], poursuite: 0, vues: ['prairie'], gardes: [], porte: null, don: 0, amadouee: false, rassemblement: false, final: null };
 }
 
 export function stats(p) {
   const n = (id, max = 9) => Math.min(max, p.corps.pieces.filter(q => q.id === id).length), solo = p.social === 'solo';
-  const bouche = n('crocs') ? 1.1 : n('trompe') ? 0.6 : 0, cornes = 0.85 * n('cornes', 2);
+  const bouche = n('crocs') ? 1.1 : n('gourmande') ? 0.6 : 0, cornes = 0.85 * n('cornes', 2), pose = p.corps.posture;
   return {
-    plantes: n('bec') + n('trompe') > 0, viande: n('crocs') + n('trompe') > 0,
+    plantes: !n('crocs'), viande: n('crocs') + n('gourmande') > 0,
     force: (bouche + cornes) * (1 + 0.12 * n('grossespattes', 2)) * (solo ? 1.3 : 0.85),
-    vitesse: (1 + 0.1 * n('longuespattes', 2)) * (1 - 0.06 * n('carapace', 2)) * (1 - 0.05 * n('grossespattes', 2)),
-    pvMax: 5 + (solo ? 2 : 0) + n('carapace', 2) + n('grossespattes', 1),
+    vitesse: ({ coureur: 1.07, six: 0.96 }[pose] ?? 1) * (1 + 0.1 * n('longuespattes', 2)) * (1 - 0.06 * n('carapace', 2)) * (1 - 0.05 * n('grossespattes', 2)),
+    pvMax: 5 + (solo ? 2 : 0) + n('carapace', 2) + n('grossespattes', 1) + (pose === 'six' ? 1 : 0),
     recharge: 1.5 * (1 - 0.28 * n('ressorts', 2)), bond: (1 + 0.22 * n('ressorts', 2)) * MODES[p.social].bond,
     lecture: n('grandsyeux') ? 1.14 : 1, vue: n('grandsyeux') ? 1.15 : n('tiges') ? 1.1 : n('petitsyeux') ? 1 : 0.85,
-    panache: 0.1 * n('cornes', 2) + 0.09 * n('grossespattes', 2) + 0.06 * n('carapace', 2) + 0.05 * n('crocs', 1) + 0.04 * n('plumes', 1),
-    esquive: 1 + 0.4 * n('queue', 1), bras: n('bras') > 0, plumes: n('plumes') > 0, oreilles: n('oreilles') > 0, alerte: n('tiges') > 0,
+    panache: (pose === 'debout' ? 0.06 : 0) + 0.1 * n('cornes', 2) + 0.09 * n('grossespattes', 2) + 0.06 * n('carapace', 2) + 0.05 * n('crocs', 1) + 0.04 * n('plumes', 1),
+    esquive: 1 + 0.4 * n('queue', 1) + (pose === 'quatre' ? 0.12 : 0), bras: n('bras') > 0, plumes: n('plumes') > 0, oreilles: n('oreilles') > 0, alerte: n('tiges') > 0,
     carapace: n('carapace') > 0, poison: n('poison') > 0, electrique: n('electrique') > 0,
   };
 }
@@ -1107,10 +1107,10 @@ function danser(m, dt) {
   if (m.danse) return;
   j.geste = null; m.betes = m.betes.filter(b => b !== q); m.partenaire = null; evt(m, 'ponte');
 }
-/** À la fermeture de l'éditeur : nouvelle génération. En bande, un petit naît. */
+/** À la fermeture de l'éditeur : nouvelle génération. En bande, un petit naît. À l'arrivée sur terre, c'est encore la même bête : elle a juste mué. */
 export function naitre(m) {
-  const p = m.partie; p.generation++;
-  if (p.social === 'bande' && p.bande + p.terre.petits < tailleBande(p)) { p.terre.petits++; evt(m, 'petit'); }
+  const p = m.partie, mue = !p.terre.atelier; p.terre.atelier = true; if (!mue) p.generation++;
+  if (!mue && p.social === 'bande' && p.bande + p.terre.petits < tailleBande(p)) { p.terre.petits++; evt(m, 'petit'); }
   majCorps(m); rassembler(m); m.joueur.protege = 3; m.joueur.pv = m.joueur.pvMax;
 }
 function relever(m) {
@@ -1120,8 +1120,7 @@ function relever(m) {
 }
 function mourir(m) {
   const { partie: p, joueur: j } = m, adn = p.adn; m.mort = true; p.morts++; p.adn = 0; lacher(m);
-  const oubliee = p.perdue?.piece.id ?? null, seule = (q, test) => test(q.id) && p.corps.pieces.filter(o => test(o.id)).length === 1; p.perdue = null;
-  let i = p.corps.pieces.findLastIndex(q => !estBouche(q.id) && !estPatte(q.id)); if (i < 0) i = p.corps.pieces.findLastIndex(q => !seule(q, estBouche) && !seule(q, estPatte)); // jamais la dernière bouche ni les dernières pattes
+  const oubliee = p.perdue?.piece.id ?? null, i = p.corps.pieces.findLastIndex(q => !estBouche(q.id) && !estPatte(q.id)); p.perdue = null; // jamais la bouche ni les pattes
   if (i >= 0) p.perdue = { piece: p.corps.pieces.splice(i, 1)[0], x: j.x, y: j.y, r: m.region };
   m.betes = m.betes.filter(b => b.role !== 'partenaire'); m.partenaire = null; m.ordre = null;
   for (const b of m.betes) if (b.cible === j) { b.cible = null; b.mode = 'balade'; }

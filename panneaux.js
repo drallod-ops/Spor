@@ -47,7 +47,7 @@ export function panneaux(u) {
 
   // ───────────── Carte ─────────────
 
-  const PAYS = { prairie: [46, 132, 'bas'], bois: [115, 30, 'cote'], crocs: [184, 132, 'haut'], marais: [115, 234, 'cote'] }; // placés comme sur le terrain : on passe de l'un à l'autre à pied
+  const PAYS = { prairie: [46, 132, 'bas'], bois: [115, 30, 'gauche'], crocs: [184, 132, 'haut'], marais: [115, 234, 'cote'] }; // placés comme sur le terrain : on passe de l'un à l'autre à pied
   /** À gauche, la région vue du ciel : où tu es, où aller. À droite, le pays : qui est ami avec qui. */
   function carte() {
     const m = o.monde, T0 = o.partie.terre, ter = m.terrain, j = m.joueur, fond = u.S.plan, W = fond.width, H = fond.height, k = W / ter.L, but = T.objectif(m), t = el('canvas', { width: W, height: H, role: 'img', 'aria-label': `Carte : ${m.R.nom}. Objectif : ${but.txt}` }), c = t.getContext('2d');

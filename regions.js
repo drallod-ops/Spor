@@ -53,7 +53,7 @@ export const NATURE = {
   baronne: { nom: 'Baronne Troc', f: true, region: 'marais', role: 'chef', marchand: true, r: 1.35, vit: 4, pv: 32, dg: 2, prest: 1.35, tempo: 0.95, coups: ['haute', 'basse', 'charge'], special: 'offre', aime: ['perle', 'coquille', 'poisson', 'gibier'], deteste: [] },
   flaquin: { nom: 'Flaquin', pl: 'Flaquins', region: 'marais', role: 'proie', r: 0.85, vit: 5.2, pv: 2, dg: 1, prest: 0.5, tempo: 1.1, coups: ['basse'], gibier: 5, aime: VERT },
   nenuphon: { nom: 'Nénuphon', pl: 'Nénuphons', region: 'marais', role: 'proie', cornu: true, r: 1.45, vit: 3.9, pv: 10, dg: 2, prest: 1.15, tempo: 1.1, coups: ['charge'], gibier: 11, aime: VERT },
-  buchodile: { nom: 'Bûchodile', pl: 'Bûchodiles', region: 'marais', role: 'chasseur', furtif: true, r: 1.3, vit: 5, pv: 12, dg: 3, prest: 1.25, tempo: 1, coups: ['basse', 'charge'], aime: CARNE },
+  buchodile: { nom: 'Bûchodile', pl: 'Bûchodiles', region: 'marais', role: 'chasseur', furtif: true, r: 1.3, vit: 5, pv: 12, dg: 2, prest: 1.25, tempo: 1, coups: ['basse', 'charge'], aime: CARNE },
   pincemi: { nom: 'Pincemi', pl: 'Pincemis', region: 'marais', role: 'voleur', r: 0.7, vit: 6, pv: 1, dg: 1, prest: 0.4, tempo: 1, coups: ['basse'] },
   tortillon: { nom: 'Tortillon', pl: 'Tortillons', region: 'marais', role: 'garde', r: 1.75, vit: 4, pv: 17, dg: 2, prest: 1.5, tempo: 1.15, coups: ['charge', 'basse'], aime: ['orange', 'poire', 'poisson'] },
 

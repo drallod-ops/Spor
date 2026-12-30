@@ -59,11 +59,12 @@ let pose = 0, defile = { t: -100 };
 addEventListener('touchstart', () => { pose = performance.now(); }, { capture: true, passive: true });
 for (const ev of ['scroll', 'pointercancel']) addEventListener(ev, e => { defile = { t: performance.now(), e: e.target }; }, true);
 addEventListener('touchend', e => {
-  const b = e.target.closest?.('button'); if (!b) return;
-  if (e.cancelable) e.preventDefault(); // évite un second déclenchement par « click »
-  if (b.disabled || (pose - defile.t < 100 && defile.e.contains(e.target))) return; // ce doigt faisait défiler la liste, ou l'arrêtait
-  if (!Array.from(e.changedTouches).some(d => b.contains(document.elementFromPoint(d.clientX, d.clientY)))) return; // parti ailleurs avant de se lever
+  if (e.target.closest?.('input, label')) return;
+  if (e.cancelable) e.preventDefault(); // ni second déclenchement par « click », ni zoom de la page au double toucher
   $('nom').blur(); // referme le clavier, comme le ferait un « click »
+  const b = e.target.closest?.('button');
+  if (!b || b.disabled || (pose - defile.t < 100 && defile.e.contains(e.target))) return; // ce doigt faisait défiler la liste, ou l'arrêtait
+  if (!Array.from(e.changedTouches).some(d => b.contains(document.elementFromPoint(d.clientX, d.clientY)))) return; // parti ailleurs avant de se lever
   b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // detail 1 : un doigt, pas le clavier
 }, { passive: false });
 

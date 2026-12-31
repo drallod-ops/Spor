@@ -82,13 +82,18 @@ export const cotes = p => (p.a < 0.2 || p.a > Math.PI - 0.2 ? [1] : [1, -1]);
 export const angleReel = p => (p.a < 0.2 ? 0 : p.a > Math.PI - 0.2 ? Math.PI : p.a);
 
 // Vivre seul rend plus fort et discret ; vivre en bande rend plus faible, mais on est plusieurs.
-export const MODES = {
-  solo: { pv: 2, morsure: 1.5, bond: 1.2, prix: 1, taille: 1.06, partenaire: [68, 82] },
-  bande: { pv: -1, morsure: 0.8, bond: 1, prix: 1.5, taille: 0.97, partenaire: [18, 24] },
+export const MODES = { solo: { bond: 1.2, prix: 1, taille: 1.06 }, bande: { bond: 1, prix: 1.5, taille: 0.97 } };
+// En mer, seul, on est une baleine : grosse, lourde, coriace, lente à guérir ; il faut s'y mettre à plusieurs pour l'avoir.
+// En bande, on est un banc : des poissons vifs et minuscules que tout le monde veut croquer, mais il en renaît sans cesse.
+const MER = {
+  solo: { taille: 1.2, vitesse: 0.92, accel: 0.85, morsure: 1.5, partenaire: [68, 82], visite: 38 },
+  bande: { taille: 0.8, vitesse: 1.05, accel: 1.3, morsure: 0.8, partenaire: [18, 24], visite: 21 },
 };
-const NEUTRE = { pv: 0, morsure: 1, bond: 1 };
-export const tailleBande = p => (p.social === 'bande' ? p.niveau + 1 : 0); // maximum ; on part avec un seul compagnon
-const vuDeLoin = p => (p.social === 'bande' ? 0.95 + 0.07 * p.bande : 0.65);
+const NEUTRE = { vitesse: 1, accel: 1, morsure: 1 };
+const carnivore = corps => corps.pieces.some(q => q.id === 'machoires' || q.id === 'trompe');
+/** Combien de compagnons au plus : un banc de brouteurs est bien plus nombreux qu'une meute. */
+export const tailleBande = p => (p.social !== 'bande' ? 0 : carnivore(p.corps) ? 2 + p.niveau : 4 + 2 * p.niveau);
+const vuDeLoin = p => (p.social === 'bande' ? 1 + 0.03 * p.bande : 0.7);
 export const prix = (p, id) => pieces(p)[id].cout * MODES[p.social].prix;
 /** Autant de paires de pattes que la silhouette en demande, chacune à sa place. Renvoie celles en trop, à rembourser. */
 export function camper(corps) {
@@ -119,17 +124,17 @@ export function retirer(p, i) {
 export const PRIX_CHANT = p => 20 * MODES[p.social].prix;
 
 export function stats(corps, social) {
-  const mode = MODES[social] ?? NEUTRE;
+  const mode = MER[social] ?? NEUTRE, bond = MODES[social]?.bond ?? 1, banc = social === 'bande';
   const n = (id, max = 9) => Math.min(max, corps.pieces.filter(p => p.id === id).length);
   return {
     plantes: n('ventouse') + n('trompe') > 0,
     viande: n('machoires') + n('trompe') > 0,
     morsure: (n('machoires') ? 1 : n('trompe') ? 0.6 : 0) * mode.morsure,
-    vitesse: (1 + 0.14 * n('flagelle', 3) + 0.04 * n('cils', 3)) * (1 - 0.07 * n('carapace', 4)),
-    accel: 1 + 0.5 * n('cils', 3),
-    bond: (1 + 0.3 * n('propulseur', 2)) * mode.bond,
+    vitesse: (1 + 0.14 * n('flagelle', 3) + 0.04 * n('cils', 3)) * (1 - 0.07 * n('carapace', 4)) * mode.vitesse,
+    accel: (1 + 0.5 * n('cils', 3)) * mode.accel,
+    bond: (1 + 0.3 * n('propulseur', 2)) * bond,
     recharge: 1.8 * (1 - 0.28 * n('propulseur', 2)),
-    pvMax: 5 + mode.pv + n('carapace', 3),
+    pvMax: banc ? (carnivore(corps) ? 2 : 1) + n('carapace', 2) : 7 + n('carapace', 3), // dans un banc, une morsure suffit : la vie, c'est le nombre
     vue: n('grandsyeux') ? 1.28 : n('tiges') ? 1.12 : n('petitsyeux') ? 1 : 0.72,
     epines: n('epine'), poison: n('poison') > 0, electrique: n('electrique', 3), alerte: n('tiges') > 0,
   };
@@ -139,7 +144,7 @@ const P = (id, a = PIECES[id].a, r = 0.55) => ({ id, a, r });
 export const P2 = (id, u = PIECES2[id].u, v = PIECES2[id].v) => ({ id, u, v, ...(STYLES[id] && { s: STYLES[id][0] }) });
 export const corps = (c1, c2, motif, forme, ...pieces) => ({ c1, c2, motif, forme, pieces });
 
-// palier = taille ; au niveau n on croise les paliers n-1 à n+2
+// palier = taille ; au niveau n on croise les paliers n-3 (le fretin) à n+2 (les géants, qui seront à notre taille deux niveaux plus tard)
 export const ESPECES = [
   { nom: 'Pépin', palier: 0, humeur: 'paisible', vit: 3, pv: 1, corps: corps('#ffe08a', '#ff9f5a', 'uni', [1, 1, 0.95, 1, 1.1], P('ventouse'), P('petitsyeux'), P('flagelle')) },
   { nom: 'Bulleau', palier: 0, humeur: 'peureux', vit: 3.4, pv: 1, corps: corps('#b9f0ff', '#5fb8ff', 'masque', [1.1, 1, 0.9, 0.9, 0.9], P('ventouse'), P('grandsyeux'), P('cils')) },
@@ -160,11 +165,15 @@ export const ESPECES = [
   { nom: 'Dent-Douce', palier: 6, humeur: 'chasseur', vit: 3.7, pv: 7, corps: corps('#7c6cf2', '#ffb35c', 'pois', [1.3, 1.15, 0.95, 0.9, 1.2], P('machoires'), P('grandsyeux', 0.75), P('flagelle', 2.8), P('propulseur', 2.2)) },
   { nom: 'Placide', palier: 6, humeur: 'paisible', vit: 2.2, pv: 9, corps: corps('#9fd4ff', '#ffffff', 'taches', [1.15, 1.1, 1, 1, 1.2], P('ventouse'), P('petitsyeux', 0.8), P('flagelle', 2.8)) },
   { nom: 'Titanouille', palier: 7, humeur: 'chasseur', vit: 3.5, pv: 10, corps: corps('#e8505b', '#2b1a4f', 'rayures', [1.25, 1.25, 1.05, 0.95, 1.1], P('machoires'), P('petitsyeux', 0.7), P('grandsyeux', 1.2), P('flagelle', 2.7), P('epine', 1.7), P('epine', 2.2)) },
+  // Pour qu'il y ait un chasseur à chaque taille
+  { nom: 'Mordillon', palier: 1, humeur: 'chasseur', vit: 3.9, pv: 2, corps: corps('#ffb347', '#c2452d', 'masque', [1.25, 1.1, 0.85, 0.85, 1.1], P('machoires'), P('petitsyeux', 0.65), P('flagelle')) },
+  { nom: 'Requinquin', palier: 5, humeur: 'chasseur', vit: 3.8, pv: 6, corps: corps('#8fb7e8', '#2f4f86', 'taches', [1.4, 1.1, 0.88, 0.85, 1.25], P('machoires'), P('petitsyeux', 0.6), P('flagelle', 2.8), P('propulseur', 1.9)) },
 ];
+const CHASSEURS = ESPECES.filter(e => e.humeur === 'chasseur').sort((a, b) => a.palier - b.palier);
 
 export function nouvellePartie(nom, regime, social = 'solo') {
   return {
-    v: 1, phase: 1, terre: null, nom, social, bande: social === 'bande' ? 1 : 0, generation: 1,
+    v: 1, phase: 1, mer: 2, terre: null, nom, social, bande: social === 'bande' ? 3 : 0, generation: 1,
     corps: corps(regime === 'viande' ? '#ff8f6b' : '#6fd6a8', regime === 'viande' ? '#c43d5e' : '#2b8f8a', 'pois', [1.15, 1, 0.92, 0.95, 1.1],
       P(regime === 'viande' ? 'machoires' : 'ventouse'), P('petitsyeux'), P('flagelle')),
     adn: 0, niveau: 1, croissance: 0, debloque: [...DE_BASE],
@@ -201,11 +210,12 @@ export function valider(d) {
   } else if (!pieces.some(p => estBouche(p.id))) pieces.splice(0, pieces.length >= max ? 1 : 0, P('ventouse'));
   const point = o => ({ x: nb(o?.x, -1e7, 1e7, 0), y: nb(o?.y, -1e7, 1e7, 0) });
   const forme = Array.isArray(d.corps.forme) ? d.corps.forme : [];
+  const plein = tailleBande({ social, niveau, corps: { pieces } }), banc = Math.round(nb(d.bande, 0, plein));
   return {
-    v: 1, phase: terre ? 2 : 1,
+    v: 1, phase: terre ? 2 : 1, mer: 2,
     terre: terre && validerTerre(terre, d, social, niveauTerre),
     nom: (typeof d.nom === 'string' && d.nom.trim().slice(0, 14)) || 'Blobi',
-    social, bande: terre && Array.isArray(terre.equipe) ? equipe(terre, d, social).length : Math.round(nb(d.bande, 0, tailleBande({ social, niveau }))), generation: Math.round(nb(d.generation, 1, 1e6)),
+    social, bande: terre ? equipe(terre, d, social).length : d.mer === 2 ? banc : Math.max(banc, Math.ceil(plein / 2)), generation: Math.round(nb(d.generation, 1, 1e6)),
     corps: {
       c1: coul(d.corps.c1, '#6fd6a8'), c2: coul(d.corps.c2, '#2b8f8a'),
       motif: MOTIFS.includes(d.corps.motif) ? d.corps.motif : 'uni',
@@ -257,14 +267,15 @@ export const HERITAGE = {
 };
 
 // ───────────── Le monde ─────────────
+// Une chaîne alimentaire : les doux broutent et se cachent, les chasseurs ont faim, se fatiguent, digèrent, et une carcasse attire du monde.
 
 const etre = (c, x, y, r) => ({
-  corps: c, x, y, vx: 0, vy: 0, dir: -Math.PI / 2, r, pv: 1, pvMax: 1, fuite: 0,
+  corps: c, x, y, vx: 0, vy: 0, dir: -Math.PI / 2, cap: -Math.PI / 2, r, pv: 1, pvMax: 1, fuite: 0,
   ph: 0, tMord: 0, tPique: 0, tMal: 0, tCharge: 0, tRechargeBond: 0, sonne: 0, bouche: 0,
 });
 
 export function creerMonde(partie, alea = Math.random) {
-  const m = { partie, alea, t: 0, betes: [], miettes: [], nuages: [], capsule: null, tCapsule: 25, evts: [], mort: false, surface: null, partenaire: null, danse: 0, tChant: 0, visee: null, tVisee: 0, grosses: [], jardin: null, tJardin: 40 };
+  const m = { partie, alea, t: 0, betes: [], miettes: [], nuages: [], grosses: [], carcasses: [], assauts: [], abri: null, capsule: null, tCapsule: 25, evts: [], mort: false, surface: null, partenaire: null, danse: 0, tChant: 0, visee: null, tVisee: 0, jardin: null, tJardin: 40, tVisite: partie.temps ? 25 : 10, tAssaut: 0 };
   m.joueur = { ...etre(partie.corps, partie.ponte.x, partie.ponte.y, 1), joueur: true, faim: 0, protege: 4, tZap: 0, tPoison: 0, tMache: 0, tEmbuscade: 0, cachee: false, chasseurs: 0 };
   majCorps(m);
   if (partie.pret && !partie.fini) m.surface = { y: m.joueur.y - 45 * m.U };
@@ -283,117 +294,157 @@ export function majCorps(m) {
   majTaille(m);
 }
 function majTaille(m) {
-  const { partie: p, joueur: j } = m;
-  j.r = m.U * (1 + 0.2 * p.croissance / SEUILS[p.niveau - 1]) * MODES[p.social].taille;
-  for (const b of m.betes) if (b.membre) { b.r = j.r * b.gabarit; b.st = m.st; }
+  const { partie: p, joueur: j, st } = m;
+  j.r = m.U * (1 + 0.2 * p.croissance / SEUILS[p.niveau - 1]) * MER[p.social].taille;
+  for (const b of m.betes) if (b.membre) { b.r = j.r * b.gabarit; b.st = st; b.pvMax = st.pvMax; }
 }
 
-// ───────────── La bande et le partenaire ─────────────
+const nous = o => !!(o.joueur || o.allie), memeCamp = (a, b) => nous(a) && nous(b);
+/** La loi du nombre, la même pour tous : contre plus gros que soi, il faut des complices. */
+const force = l => l.reduce((s, o) => s + o.r * o.r, 0);
+const suffit = (f, o) => f >= 0.8 * o.r * o.r;
+const nosForces = m => force([m.joueur, ...m.betes.filter(b => b.membre)]);
+const complices = (m, b) => m.betes.filter(o => o === b || (o.esp === b.esp && !o.fini && !o.affut && !(o.fuite > 0) && !(o.repos > 0) && dist(o, b) < 10 * m.U));
+
+// ───────────── Le banc et le partenaire ─────────────
 // Les alliés vivent dans m.betes comme les autres, avec « allie » à vrai.
-const memeCamp = (a, b) => !!(a.joueur || a.allie) && !!(b.joueur || b.allie);
 
 function creerAllie(m, quoi, corps, x, y, r) {
   const a = etre(corps, x, y, r);
-  Object.assign(a, { esp: { nom: m.partie.nom, humeur: quoi, vit: 4.6 }, st: m.st, allie: true, [quoi]: true, mode: 'suivre', cible: null, algue: null, frais: 0, tPense: 0, ph: m.alea() * 9 });
+  Object.assign(a, { esp: { nom: m.partie.nom, humeur: quoi, vit: 4.6 }, st: m.st, allie: true, [quoi]: true, mode: 'suivre', cible: null, algue: null, cachee: false, tPense: 0, ph: m.alea() * 9 });
   m.betes.push(a);
   return a;
 }
-/** Complète la bande : autant de compagnons dans le monde que la partie en compte. */
+/** Complète le banc : autant de compagnons dans le monde que la partie en compte. */
 function rassembler(m) {
-  const { joueur: j, partie: p } = m, la = m.betes.filter(b => b.membre);
+  const { joueur: j, partie: p, alea } = m, la = m.betes.filter(b => b.membre);
   while (la.length < p.bande) {
-    const a = la.length * 2.1 + 1, gabarit = 0.58 + m.alea() * 0.12;
-    const b = creerAllie(m, 'membre', p.corps, j.x + Math.cos(a) * 2.2 * m.U, j.y + Math.sin(a) * 2.2 * m.U, j.r * gabarit);
-    la.push(Object.assign(b, { pv: 3, pvMax: 3, gabarit }));
+    const a = alea() * TAU;
+    la.push(Object.assign(creerAllie(m, 'membre', p.corps, j.x + Math.cos(a) * 1.6 * m.U, j.y + Math.sin(a) * 1.6 * m.U, j.r), { gabarit: 0.58 + alea() * 0.14, reflexe: 0.05 + alea() * 0.26, eclat: 0, fuir: 0, tBroute: alea() * 2, pv: m.st.pvMax }));
   }
   la.forEach((b, i) => { b.rang = i; });
+  majTaille(m);
 }
 
 export const peutChanter = m => !m.mort && !m.partenaire && !m.danse && !m.tChant && m.partie.adn >= PRIX_CHANT(m.partie);
 
 function chanter(m) {
-  const { partie: p, joueur: j, U } = m, c = autour(m, ...MODES[p.social].partenaire);
+  const { partie: p, joueur: j, alea } = m, c = autour(m, ...MER[p.social].partenaire);
   m.tChant = 5;
   m.partenaire = creerAllie(m, 'partenaire', { ...p.corps, motif: p.corps.motif === 'pois' ? 'rayures' : 'pois' }, c.x, c.y, j.r);
   evt(m, 'chant', { x: j.x, y: j.y });
-  attirer(m, 2, p.niveau > 1);
+  attirer(m, p.niveau > 1);
   // Seul, le partenaire est très loin et la route est surveillée
-  if (p.social === 'solo') for (const f of [0.35, 0.6, 0.85].slice(0, 1 + Math.ceil(p.niveau / 2))) {
-    const b = creerBete(m, chasseurAuHasard(m), j.x + (c.x - j.x) * f + (m.alea() - 0.5) * 9 * U, j.y + (c.y - j.y) * f + (m.alea() - 0.5) * 9 * U);
-    b.poste = true; m.betes.push(b);
-  }
+  if (p.social === 'solo') for (const f of p.niveau > 2 ? [0.4, 0.75] : [0.6]) for (const b of troupe(m, { x: j.x + (c.x - j.x) * f + (alea() - 0.5) * 9 * m.U, y: j.y + (c.y - j.y) * f + (alea() - 0.5) * 9 * m.U })) b.poste = true;
 }
 
-function chasseurAuHasard(m) {
-  const n = m.partie.niveau, l = ESPECES.filter(e => e.humeur === 'chasseur' && e.palier >= n && e.palier <= n + 1);
-  return l[Math.floor(m.alea() * l.length)];
+/** Des chasseurs de taille à nous inquiéter : de tous les gabarits pour un banc ; pour un costaud, une meute, ou un bien plus gros que lui. */
+function troupe(m, c) {
+  const { joueur: j, partie: p } = m, solo = p.social === 'solo', tir = m.alea(), d = solo ? (tir < 0.6 ? 0 : tir < 0.92 ? 1 : 2) : tir < 0.3 ? -1 : tir < 0.7 ? 0 : tir < 0.94 ? 1 : 2;
+  const esp = CHASSEURS.reduce((a, e) => (Math.abs(e.palier - p.niveau - d) < Math.abs(a.palier - p.niveau - d) ? e : a)), r = rayonPalier(esp.palier);
+  return groupe(m, esp, c, solo ? Math.ceil(0.8 * (j.r / r) ** 2 + 0.15) + (d < 1 && p.niveau > 3 ? 1 : 0) : 1);
 }
-/** Les chasseurs les plus proches rappliquent ; au besoin, il en arrive un de loin. */
-function attirer(m, combien, creer) {
-  const { joueur: j, U } = m;
-  const l = m.betes.filter(b => b.esp.humeur === 'chasseur' && !b.fini && j.r < b.r * 1.15 && dist(b, j) < 22 * U).sort((a, b) => dist(a, j) - dist(b, j)).slice(0, combien);
-  if (!l.length && creer) { const c = autour(m, 17, 20), b = creerBete(m, chasseurAuHasard(m), c.x, c.y); m.betes.push(b); l.push(b); }
-  for (const b of l) { b.repos = 0; b.attire = 7; }
+/** Des chasseurs affamés remontent notre piste ; s'il n'y en a pas dans le coin, il en arrive de loin. */
+function attirer(m, creer = true) {
+  const { joueur: j, U } = m, V = Math.max(1, m.st.vue);
+  const chef = m.betes.filter(b => b.esp.humeur === 'chasseur' && !b.chef && !b.affut && !b.poste && !(b.fuite > 0) && b.repos < 6 && dist(b, j) < 24 * U && suffit(force(complices(m, b)), m.partie.bande ? { r: j.r * 0.65 } : j)).sort((a, b) => dist(a, j) - dist(b, j))[0];
+  const l = chef ? complices(m, chef) : creer ? troupe(m, autour(m, 17 * V, 20 * V)) : [];
+  for (const b of l) { b.repos = 0; b.attire = 14; }
   return l.length;
 }
 
 /** Appelée quand l'éditeur se ferme : la génération suivante prend la mer. */
 export function naitre(m) {
   const p = m.partie;
-  p.generation++; p.bande = Math.min(tailleBande(p), p.bande + 1);
+  p.generation++; p.bande = Math.max(p.bande, Math.min(tailleBande(p), p.bande + Math.ceil(tailleBande(p) / 4)));
   majCorps(m); rassembler(m);
   m.joueur.protege = 3;
 }
 
+/** Place du i-ème d'un groupe : en rond quand il flâne, étiré derrière son meneur quand il file. */
+function place(chef, cap, i, pas, k, t) {
+  const a = i * 2.4 + Math.sin(t * 0.4 + i) * 0.35, d = pas * Math.sqrt(1.7 + 0.62 * i), x = Math.cos(a) * d * (1 + 0.5 * k) - 1.6 * pas * k, y = Math.sin(a) * d * (1 - 0.35 * k), c = Math.cos(cap), s = Math.sin(cap);
+  return { x: chef.x + x * c - y * s, y: chef.y + x * s + y * c };
+}
+
 function vivreAllie(m, b, dt) {
-  const { joueur: j, U } = m, v = 5.2 * U * m.st.vitesse;
-  const vers = (o, k = 1) => { const d = dist(o, b) || 1; avancer(b, (o.x - b.x) / d, (o.y - b.y) / d, v * k, 4, dt); };
+  const { joueur: j, U, st } = m, v = 5.2 * U * st.vitesse, dj = dist(b, j);
+  const vers = (o, k = 1, vif = 5) => { const d = dist(o, b) || 1; avancer(b, (o.x - b.x) / d, (o.y - b.y) / d, v * k, vif, dt); };
   if (b.partenaire) {
-    if (dist(b, j) < 9 * U) vers(j, 0.7);
+    if (dj < 9 * U) vers(j, 0.7, 4);
     else { b.dir += dt * 0.8; avancer(b, Math.cos(b.dir), Math.sin(b.dir), v * 0.15, 2, dt); }
     return;
   }
-  b.cible = null;
-  b.pv = Math.min(b.pvMax, b.pv + dt / 5); // ils récupèrent vite
-  const dj = dist(b, j);
-  if (dj > 26 * U) { b.x = j.x - Math.cos(j.dir) * 14 * U; b.y = j.y - Math.sin(j.dir) * 14 * U; return; }
-  if (b.fuite > 0 && b.menace) { const d = dist(b, b.menace) || 1; avancer(b, (b.x - b.menace.x) / d, (b.y - b.menace.y) / d, v, 4, dt); return; }
-  if (m.visee && !m.mort) { b.cible = m.visee; vers(m.visee, 1.15); return; }
+  b.cible = null; b.cachee = !!m.abri && dist(b, m.abri) < m.abri.r;
+  b.pv = Math.min(b.pvMax, b.pv + dt / 6);
+  if (dj > 26 * U) { b.x = j.x - Math.cos(j.dir) * 14 * U; b.y = j.y - Math.sin(j.dir) * 14 * U; return; } // semé : il revient par un autre chemin
+  if (b.eclat > 0) { b.eclat -= dt; avancer(b, Math.cos(b.fuir), Math.sin(b.fuir), v * 2, 14, dt); return; }
+  // Un chasseur fonce : chacun s'écarte de sa route, avec ses propres réflexes
+  const h = m.assauts.find(h => h.tCharge && 0.4 - h.tCharge > b.reflexe && dist(h, b) < h.r + 2 * U);
+  if (h) { const c = Math.sign((b.y - h.y) * h.vx - (b.x - h.x) * h.vy) || 1, n = Math.hypot(h.vx, h.vy) || 1; avancer(b, -h.vy / n * c, h.vx / n * c, v * 1.5, 11, dt); return; }
+  const q = !m.mort && m.visee;
+  if (q) { // on l'encercle, puis on mord
+    b.cible = q; const a = b.rang * 2.4 + m.t * 0.3, R = q.r + 0.6 * U;
+    vers(dist(b, q) < q.r + b.r + 0.9 * U ? q : { x: q.x + Math.cos(a) * R, y: q.y + Math.sin(a) * R }, 1.2); return;
+  }
   if (b.algue?.fini) b.algue = null;
   if ((b.tPense -= dt) <= 0) {
     b.tPense = 0.4; b.algue = null;
-    let best = 2.8 * U;
-    if (dj < 5 * U) for (const f of m.miettes) if (f.type === 'algue' ? m.st.plantes : m.st.viande) { const d = dist(f, b); if (d < best) { best = d; b.algue = f; } }
+    let best = 2.4 * U;
+    if (dj < 5 * U && !j.cachee) for (const f of m.miettes) if (f.type === 'algue' ? st.plantes : st.viande) { const d = dist(f, b); if (d < best) { best = d; b.algue = f; } }
   }
   if (b.algue) {
-    vers(b.algue, 0.8);
+    vers(b.algue, 0.9);
     if (dist(b, b.algue) < b.r + b.algue.r) {
       b.algue.fini = true; b.bouche = 1;
       evt(m, 'miam', { x: b.x, y: b.y, type: b.algue.type, n: b.algue.n, allie: true });
-      gagner(m, b.algue.n); // ce que mange la bande compte autant que ce que tu manges
+      gagner(m, b.algue.n); // ce que mange le banc compte autant que ce que tu manges
       b.algue = null;
     }
     return;
   }
-  const a = j.dir + Math.PI + (b.rang - (m.partie.bande - 1) / 2) * 0.75, place = { x: j.x + Math.cos(a) * 2.5 * U, y: j.y + Math.sin(a) * 2.5 * U }, d = dist(place, b);
-  if (d > 0.5 * U) vers(place, Math.min(1.3, d / (1.5 * U))); else avancer(b, 0, 0, 0, 3, dt);
+  const k = Math.min(1, Math.hypot(j.vx, j.vy) / v), o = place(j, j.cap, b.rang, U * (j.cachee ? 0.62 : 0.95), k, m.t), x = (o.x - b.x) * 3 + j.vx, y = (o.y - b.y) * 3 + j.vy, n = Math.hypot(x, y);
+  if (n > 0.8 * U) avancer(b, x / n, y / n, Math.min(n, v * 1.22), 6, dt); else { avancer(b, 0, 0, 0, 3, dt); b.dir += ecartAngle(j.dir + Math.sin(m.t + b.ph) * 0.5 - b.dir) * dt; }
 }
 
 /** Sans mâchoires, trompe ni épines, on ne peut pas attaquer. */
 export const arme = m => m.st.morsure > 0 || m.st.epines > 0;
 
-/** La bande choisit une cible commune : qui nous attaque, puis ta victime, puis une petite proie. */
+/** La meute s'en prend à ce qu'elle peut abattre à plusieurs : qui nous attaque, ta victime, puis une proie. Un banc de brouteurs n'attaque que ce que tu piques. */
 function viser(m, dt) {
-  const { joueur: j, U } = m;
-  if (!arme(m)) { m.visee = null; return; }
+  const { joueur: j, U, st } = m;
   m.tVisee = Math.max(0, m.tVisee - dt);
-  if (m.visee && (m.visee.fini || dist(m.visee, j) > 7 * U)) m.visee = null;
-  if ((m.tViser = (m.tViser ?? 0) - dt) > 0) return;
+  if (m.visee && (!arme(m) || m.visee.fini || dist(m.visee, j) > 8 * U || (!m.tVisee && !st.viande))) m.visee = null;
+  if (!st.viande || m.tVisee || (m.tViser = (m.tViser ?? 0) - dt) > 0) return;
   m.tViser = 0.3;
-  const pres = m.betes.filter(b => !b.allie && !b.fini && dist(b, j) < 6 * U + b.r).sort((a, b) => dist(a, j) - dist(b, j));
-  const agresseur = pres.find(b => b.cible && memeCamp(b.cible, j) && b.r < j.r * 1.75); // face aux géants, on ne joue pas les héros
-  if (agresseur) m.visee = agresseur;
-  else if (!m.tVisee) m.visee = (m.st.viande && pres.find(b => b.r < j.r * 1.1 && b.mode !== 'suit' && dist(b, j) < 5 * U)) || null;
+  const f = nosForces(m), table = m.carcasses.some(k => k.reste > 0 && dist(k, j) < k.r + 3 * U);
+  const pres = m.betes.filter(b => !b.allie && !b.fini && !b.cachee && !b.affut && b.mode !== 'suit' && suffit(f, b) && dist(b, j) < 5.5 * U + b.r).sort((a, b) => dist(a, j) - dist(b, j));
+  m.visee = pres.find(b => b.cible && nous(b.cible)) ?? (table ? null : pres.find(b => b.esp.humeur === 'paisible' || b.esp.humeur === 'peureux')) ?? null;
+}
+
+/** Le banc éclate : les chasseurs en plein élan ne savent plus qui viser. */
+function eclater(m) {
+  const { joueur: j, U } = m; let n = 0;
+  for (const h of m.assauts) if (dist(h, j) < 6.5 * U + h.r) { h.arme = h.tCharge = 0; h.sonne = 1.1; h.souffle -= 0.45; h.cible = null; h.mode = 'balade'; n++; }
+  for (const b of m.betes) if (b.membre && dist(b, j) < 8 * U) {
+    const h = m.assauts.reduce((a, h) => (!a || dist(h, b) < dist(a, b) ? h : a), null), o = h && dist(h, b) < 4 * U + h.r ? h : j;
+    b.eclat = 0.42; b.fuir = Math.atan2(b.y - o.y, b.x - o.x) + (m.alea() - 0.5) * 0.9;
+  }
+  if (n) { m.partie.style.malin++; evt(m, 'eclat', { x: j.x, y: j.y }); }
+}
+/** Seul, on pèse lourd : un bond dans un agresseur le repousse, même sans arme. Assez secoué, il renonce, et sa meute se décourage. */
+function bousculer(m, b) {
+  if (b.tChoc > 0) return;
+  const { joueur: j, U } = m, k = borne((j.r / b.r) ** 2, 0.4, 1.5), d = dist(b, j) || 1, l = m.betes.filter(o => o !== b && o.esp === b.esp && o.cible === j);
+  Object.assign(b, { tChoc: 0.6, vx: (b.x - j.x) / d * 9 * U * k, vy: (b.y - j.y) / d * 9 * U * k, sonne: 0.8 * k, arme: 0, tCharge: 0, tCharger: 1.6 });
+  evt(m, 'choc', { x: b.x - (b.x - j.x) * b.r / d, y: b.y - (b.y - j.y) * b.r / d });
+  if (b.jardin) return; // un gardien ne quitte pas son jardin
+  b.moral -= 1; for (const o of l) o.moral -= 0.5;
+  for (const o of [b, ...l]) if (o.moral <= 0) deguerpir(m, o, j);
+}
+function deguerpir(m, b, de) {
+  if (b.cible && nous(b.cible)) { m.partie.style.malin++; evt(m, 'esquive', { x: b.x, y: b.y }); }
+  Object.assign(b, { fuite: 3.5, menace: de, repos: 24, cible: null, curee: null, attire: 0, abri: null, arme: 0, tPense: 0 });
 }
 
 function autour(m, min, max) {
@@ -403,43 +454,224 @@ function autour(m, min, max) {
 
 function creerBete(m, esp, x, y, palier = esp.palier) {
   const b = etre(esp.corps, x, y, rayonPalier(palier) * (0.92 + m.alea() * 0.16));
-  Object.assign(b, { esp, st: stats(esp.corps), pv: esp.pv, pvMax: esp.pv, mode: 'balade', cible: null, tPense: 0, cap: m.alea() * TAU,
-    repos: 0, chasse: 0, arme: 0, fuite: 0, frais: 2.2, tCharger: 1, ph: m.alea() * 9 });
+  Object.assign(b, { esp, st: stats(esp.corps), pv: esp.pv, pvMax: esp.pv, mode: 'balade', cible: null, chef: null, rang: 0, affut: null, abri: null, curee: null, pre: null, cachee: false, tPense: 0, cap: m.alea() * TAU,
+    repos: 0, repu: 0, attire: 0, ventre: 0, souffle: 1, moral: 1, arme: 0, fuite: 0, frais: 2.2, tCharger: 1, tChoc: 0, tPre: 0, ph: m.alea() * 9 });
   b.dir = b.cap;
   return b;
 }
+/** Plusieurs bêtes de la même espèce, qui suivent la première. */
+function groupe(m, esp, c, nb) {
+  const l = [], R = rayonPalier(esp.palier) * 2.2;
+  for (let i = 0; i < nb; i++) { const b = creerBete(m, esp, c.x + (i && (m.alea() - 0.5) * R * 2), c.y + (i && (m.alea() - 0.5) * R * 2)); if (i) { b.chef = l[0]; b.rang = i - 1; } l.push(b); }
+  m.betes.push(...l);
+  return l;
+}
+const DOUX = ['paisible', 'peureux'], HOSTILES = ['chasseur', 'grognon', 'gardien'];
 
 function peupler(m, partout) {
-  const { niveau } = m.partie, U = m.U, j = m.joueur, loin = o => dist(o, j) > 30 * U;
-  const fixe = b => b.allie || (b.jardin && b.jardin === m.jardin) || (b.poste && m.partenaire);
-  m.betes = m.betes.filter(b => fixe(b) || (!loin(b) && b.r > U * 0.3));
-  m.grosses = m.grosses.filter(g => g.reste > 0 && g.r > U * 0.5 && ((g.jardin && g.jardin === m.jardin) || !loin(g)));
+  const { niveau: n, temps } = m.partie, { U, joueur: j, alea, st } = m, V = Math.max(1, st.vue), loin = o => dist(o, j) > 29 * V * U;
+  const fixe = b => b.allie || (b.jardin && b.jardin === m.jardin) || (b.poste && m.partenaire), bord = () => autour(m, partout ? 8 : 17 * V, 24 * V);
+  m.betes = m.betes.filter(b => fixe(b) || (!loin(b) && b.r > U * 0.27));
+  m.grosses = m.grosses.filter(g => g.reste > 0 && g.r > U * 0.6 && ((g.jardin && g.jardin === m.jardin) || !loin(g)));
+  m.carcasses = m.carcasses.filter(k => k.reste > 0 && k.age < 45 && !loin(k));
   m.miettes = m.miettes.filter(f => !loin(f) && f.r > U * 0.05);
-  const min = partout ? 4 : 19;
   let algues = m.miettes.filter(f => f.type === 'algue').length, viandes = m.miettes.length - algues;
-  while (algues < (m.st.plantes ? 36 : 26)) {
-    const c = autour(m, min, 27), n = 4 + Math.floor(m.alea() * 5);
-    for (let i = 0; i < n; i++, algues++) miette(m, 'algue', c.x + (m.alea() - 0.5) * 5 * U, c.y + (m.alea() - 0.5) * 5 * U);
+  while (algues < (st.plantes ? 26 : 18)) {
+    const c = autour(m, partout ? 4 : 17 * V, 24 * V), k = 4 + Math.floor(alea() * 4);
+    for (let i = 0; i < k; i++, algues++) miette(m, 'algue', c.x + (alea() - 0.5) * 5 * U, c.y + (alea() - 0.5) * 5 * U);
   }
-  while (viandes < (m.st.viande ? 5 : 2)) { const c = autour(m, min, 27); miette(m, 'viande', c.x, c.y); viandes++; }
-  for (let n = m.grosses.filter(g => !g.jardin).length; n < 3; n++) { const c = autour(m, partout ? 7 : 19, 27); grosse(m, c.x, c.y, 7 + Math.floor(m.alea() * 6)); }
-  const debut = m.partie.temps < 45;
-  for (let nb = m.betes.filter(b => !fixe(b)).length; nb < 24; nb++) {
-    const choix = ESPECES.map(e => {
-      const d = e.palier - niveau;
-      if (d < -1 || d > 2 || e.humeur === 'gardien' || (debut && e.humeur === 'chasseur')) return 0;
-      return { '-1': 5, 0: 3, 1: 1.7, 2: 1 }[d] * (e.humeur !== 'chasseur' ? 1 : niveau === 1 ? 0.7 : 1.7);
-    });
-    let tir = m.alea() * choix.reduce((a, b) => a + b, 0);
-    const esp = ESPECES[choix.findIndex(p => (tir -= p) < 0)] ?? ESPECES[0];
-    const c = autour(m, partout ? 9 : 19, 27);
-    m.betes.push(creerBete(m, esp, c.x, c.y));
+  while (viandes < (st.viande ? 3 : 1)) { const c = bord(); miette(m, 'viande', c.x, c.y); viandes++; }
+  const debut = temps < 45, sauvages = m.betes.filter(b => !fixe(b));
+  for (let k = m.grosses.filter(g => !g.jardin).length; k < 5; k++) {
+    let c = bord(); for (let i = 0; i < 6 && m.grosses.some(g => dist(g, c) < 7 * U); i++) c = bord();
+    const g = grosse(m, c.x, c.y, 11 + Math.floor(alea() * 9));
+    // Parfois, quelqu'un s'y tient à l'affût
+    if (n > 1 && !partout && !debut && alea() < 0.22 && !m.betes.some(b => b.affut)) { const b = creerBete(m, CHASSEURS.find(e => e.palier === n + (m.partie.social === 'solo' ? 1 : 0)), c.x, c.y); b.affut = g; m.betes.push(b); }
   }
+  const tirer = poids => { const l = ESPECES.map(e => poids(e, e.palier - n)); let tir = alea() * l.reduce((a, b) => a + b, 0); return ESPECES[l.findIndex(p => (tir -= p) < 0)] ?? ESPECES[0]; };
+  for (let nb = sauvages.filter(b => DOUX.includes(b.esp.humeur)).length; nb < 12;) {
+    const esp = tirer((e, d) => (DOUX.includes(e.humeur) ? { '-3': 1.2, '-2': 2, '-1': 4, 0: 2.5, 1: 1.1, 2: 0.6 }[d] ?? 0 : 0)), d = esp.palier - n, k = d > 0 ? 1 : esp.humeur === 'peureux' ? [3, 5, 6, 7][-d] : [2, 3, 4, 5][-d];
+    groupe(m, esp, bord(), k); nb += k;
+  }
+  if (!debut && sauvages.filter(b => b.esp.humeur === 'chasseur' && !b.affut).length < 3) { const esp = tirer((e, d) => (e.humeur === 'chasseur' ? { '-1': 1.2, 0: 1.6, 1: 1.2, 2: 0.6 }[d] ?? 0 : 0)); for (const b of groupe(m, esp, bord(), [2, 3][n - esp.palier] ?? 1)) b.repos = alea() * 8; }
+  if (n > 2 && !debut && !sauvages.some(b => b.esp.humeur === 'grognon')) groupe(m, tirer((e, d) => (e.humeur === 'grognon' && d > -2 && d < 2 ? 1 : 0)), bord(), 1);
 }
 
 /** Grosse algue : beaucoup à manger, mais il faut rester sur place. On peut aussi s'y cacher. */
 function grosse(m, x, y, reste, jardin = null) {
-  m.grosses.push({ x, y, r: m.U * (1.5 + reste * 0.03), reste, max: reste, t: 0, ph: m.alea() * 9, jardin });
+  const g = { x, y, r: m.U * (1.75 + reste * 0.045), reste, max: reste, t: 0, ph: m.alea() * 9, jardin };
+  m.grosses.push(g); return g;
+}
+/** Ce qui reste d'une bête : de quoi manger à plusieurs. */
+function carcasse(m, v) {
+  const nb = borne(Math.round(2 + 8 * v.r / m.U), 4, 18), k = { x: v.x, y: v.y, vx: v.vx * 0.4, vy: v.vy * 0.4, r: v.r * 0.9, reste: nb, max: nb, t: 0, age: 0, ph: m.alea() * 9, c: v.corps.c1 };
+  m.carcasses.push(k); return k;
+}
+/** Une carcasse se sent de loin : charognards et rivaux accourent. */
+function odeur(m, k) {
+  let n = 0; for (const b of m.betes) if (b.esp.humeur === 'chasseur' && !b.affut && !(b.fuite > 0) && b.repos < 5 && dist(b, k) < 20 * m.U) { b.repos = 0; b.curee = k; n++; }
+  if (!n && m.alea() < 0.2 + 0.1 * m.partie.niveau) for (const b of troupe(m, autour(m, 17, 20))) { b.curee = k; n++; }
+  if (n) evt(m, 'charognard');
+}
+
+/** Une bête prend peur : elle file se cacher dans une grosse algue si elle peut, sinon droit devant. */
+function fuir(m, b, q) {
+  if (b.mode !== 'fuite' || b.menace !== q) b.abri = b.r > 0.95 * m.U ? null : m.grosses.filter(g => g.reste > 2 && dist(g, b) < 8 * m.U && dist(g, q) > q.r + 1.5 * m.U && dist(g, b) < dist(g, q) * 1.2).sort((x, y) => dist(x, b) - dist(y, b))[0] ?? null;
+  if (b.abri && dist(q, b) < q.r + b.r + 0.7 * m.U) b.abri = null; // délogée
+  b.mode = 'fuite'; b.menace = q; b.fuite = Math.max(b.fuite, 0.8); b.cible = b.curee = null;
+}
+/** Qui lui fait peur ? Un carnivore de taille à la manger qu'elle entend venir, ou un chasseur affamé plus gros qu'elle. */
+function quiFaitPeur(m, b, dj) {
+  const { joueur: j, U, st } = m, h = b.esp.humeur, connu = craint(m, b.esp);
+  if (st.viande && !m.mort && (DOUX.includes(h) || connu || (b.repos <= 0 && j.r > b.r * 1.35)) && suffit(nosForces(m), b) && dj < bruit(m) * (h === 'peureux' ? 1.3 : 1) * (connu ? 1.4 : 1) * U && !(h === 'chasseur' && b.cible && nous(b.cible))) return j;
+  return m.betes.find(o => o.esp.humeur === 'chasseur' && !o.affut && !(o.repos > 0) && !(o.fuite > 0) && !(o.sonne > 0) && b.r < o.r * 0.85 && (o.cible === b ? dist(o, b) < 8 * U : dist(o, b) < o.r + b.r + 2.6 * U));
+}
+
+function penser(m, b) {
+  const { joueur: j, U, partie: p, st, alea } = m, h = b.esp.humeur, dj = dist(b, j) - b.r - j.r, cache = m.mort || j.protege > 0 || (j.cachee && dj > 0.3 * U);
+  b.tPense = 0.2 + alea() * 0.2;
+  // 1. Fuir
+  if (b.menace?.fini) b.fuite = 0;
+  if (h !== 'gardien') {
+    const q = b.fuite > 0 && b.repos > 12 ? null : quiFaitPeur(m, b, dj) ?? (DOUX.includes(h) && b.chef?.fuite > 0 && !b.chef.fini ? b.chef.menace : null); // le groupe suit son meneur
+    if (q) { fuir(m, b, q); return; }
+    if (b.fuite > 0) { b.mode = 'fuite'; return; }
+  } else { // il charge tout intrus dans son jardin, puis retourne à son poste
+    if (b.fuite > 0) { b.mode = 'fuite'; return; }
+    const J = b.jardin, dedans = o => dist(o, J) < J.r + 2.5 * U, la = dist(b, J) < J.r + 7 * U && b.repos <= 0;
+    const intrus = la ? [...(cache ? [] : [j]), ...m.betes.filter(o => o.membre && !o.cachee)].filter(dedans).sort((a, c) => dist(a, b) - dist(c, b))[0] : null;
+    if (intrus && intrus !== b.cible) { b.souffle = 1; if (intrus === j) evt(m, 'gardien', { b }); }
+    b.cible = intrus ?? null; b.mode = intrus ? 'chasse' : 'garde';
+    return;
+  }
+  b.cachee = false; b.abri = null;
+  // 2. Attaquer, si on a faim et si on est de taille
+  if ((h === 'chasseur' || h === 'grognon') && b.repos <= 0) {
+    const l = h === 'chasseur' ? complices(m, b) : [b], f = force(l), traque = b.attire > 0, guette = b.affut && b.affut.reste > 2;
+    const intimide = st.viande && p.bande >= 3 && f < 0.5 * nosForces(m); // une meute nombreuse fait réfléchir
+    let proie = null, best = (guette ? 2.6 : traque ? 24 : h === 'chasseur' ? 8.5 : 2.6) * U;
+    const voir = (o, k) => { const d = (dist(o, b) - b.r - o.r) * k; if (d < best) { best = d; proie = o; } }, k = traque || guette ? 1 : 1 / vuDeLoin(p);
+    if (!cache && !intimide && suffit(f, j)) voir(j, k);
+    for (const o of m.betes) {
+      if (o.fini || o.esp === b.esp || o.partenaire || o.cachee || !suffit(f, o)) continue;
+      if (o.membre) { if (!m.mort && !j.protege && !intimide) voir(o, k); } else if (h === 'chasseur' && !traque && !(b.curee && !m.mort) && o.r < b.r * 0.85) voir(o, 1.3);
+    }
+    if (proie) {
+      if (nous(proie) && !(b.cible && nous(b.cible))) { b.souffle = 1; b.moral = borne(Math.round(1.7 * b.r / j.r), 1, 3); if (!l.some(o => o !== b && o.cible && nous(o.cible))) evt(m, 'repere', { b, n: l.length, affut: !!guette }); }
+      if (guette) b.arme = 0.45;
+      b.affut = null; b.mode = 'chasse'; b.cible = proie; b.nb = l.length; b.slot = l.indexOf(b) / l.length;
+      return;
+    }
+    if (guette) { b.mode = 'affut'; return; }
+    if (h === 'chasseur' && !b.curee) b.curee = m.carcasses.find(k => k.reste > 1 && dist(k, b) < 9 * U) ?? null;
+    if (b.curee?.reste > 0) { b.mode = 'curee'; b.cible = null; b.slot = b.rang + b.ph; return; }
+    if (b.cible && nous(b.cible) && !m.mort) { p.style.malin++; evt(m, 'esquive', { x: b.x, y: b.y }); b.repos = 6; b.attire = 0; b.cap = Math.atan2(b.y - j.y, b.x - j.x); } // semé, il repart ailleurs
+    else if (traque && dj > 3.5 * U && !m.mort) { b.mode = 'piste'; b.cible = null; return; } // il cherche où l'on s'est caché
+    b.attire = 0;
+  }
+  b.affut = b.curee = b.cible = null;
+  // 3. Les paisibles suivent un joueur doux
+  if (h === 'paisible' && p.style.paisible > 40 && styleDominant(p) === 'paisible' && !p.tues[b.esp.nom] && b.r < j.r * 1.1 && dj < 7 * U && !m.mort) {
+    if (b.mode !== 'suit') evt(m, 'ami', { b });
+    b.mode = 'suit'; return;
+  }
+  // 4. Brouter, patrouiller ou flâner
+  b.mode = 'balade'; b.algue = null;
+  if (b.chef?.fini) b.chef = m.betes.find(o => o !== b && o.esp === b.esp && !o.chef && !o.fini && dist(o, b) < 8 * U) ?? null;
+  if (b.st.plantes) { let near = 2.6 * U; for (const f of m.miettes) if (f.type === 'algue') { const d = dist(f, b); if (d < near) { near = d; b.algue = f; } } }
+  if (b.jardin) { if (dist(b, b.jardin) > b.jardin.r) { b.algue = null; b.cap = Math.atan2(b.jardin.y - b.y, b.jardin.x - b.x); } else if (alea() < 0.15) b.cap += (alea() - 0.5) * 2; return; }
+  if (b.chef) return;
+  if (b.st.plantes) { if ((b.tPre -= 0.3) <= 0 || !(b.pre?.reste > 0) || dist(b.pre, b) > 18 * U) { const l = m.grosses.filter(g => !g.jardin && dist(g, b) < 16 * U); b.pre = l[Math.floor(alea() * l.length)] ?? null; b.tPre = 9 + alea() * 14; } if (b.pre) b.cap = Math.atan2(b.pre.y - b.y, b.pre.x - b.x); }
+  if (!b.pre && alea() < 0.15) { // un chasseur va de pâture en pâture
+    const g = h === 'chasseur' && alea() < 0.5 && m.grosses.filter(g => dist(g, b) < 16 * U && dist(g, b) > 4 * U)[0]; b.cap = g ? Math.atan2(g.y - b.y, g.x - b.x) : b.cap + (alea() - 0.5) * 2;
+  }
+  // Il contourne les grosses algues, sinon il buterait sur qui s'y cache
+  const g = h === 'chasseur' && m.grosses.find(g => dist(g, b) < g.r + b.r + 1.2 * U);
+  if (g) b.cap = Math.atan2(b.y - g.y, b.x - g.x) + (alea() - 0.5);
+}
+
+function vivre(m, b, dt) {
+  const { U, joueur: j } = m;
+  for (const k of ['tMord', 'tPique', 'tMal', 'repos', 'repu', 'fuite', 'tCharger', 'tCharge', 'attire', 'tChoc']) b[k] = Math.max(0, (b[k] ?? 0) - dt);
+  if (b.sonne > 0) { b.sonne -= dt; b.arme = 0; avancer(b, 0, 0, 0, 3, dt); return; }
+  if (b.allie) { vivreAllie(m, b, dt); return; }
+  if ((b.tPense -= dt) <= 0) penser(m, b);
+  const v = b.esp.vit * U * (b.r / U) ** 0.35, vers = (x, y, k, vif) => { const d = Math.hypot(x - b.x, y - b.y) || 1; avancer(b, (x - b.x) / d, (y - b.y) / d, v * k, vif, dt); return d; };
+  if (b.mode !== 'fuite') b.frais = Math.min(2.2, b.frais + dt * 0.4);
+  if (b.tCharge) return; // en pleine charge : trajectoire tenue
+  if (b.mode === 'fuite') {
+    const q = b.menace, d = dist(b, q) || 1, g = b.abri;
+    if (g?.reste > 0) { // tapie dans l'algue tant que le danger rôde
+      if (dist(b, g) > g.r * 0.45) { b.cachee = false; vers(g.x, g.y, 1.35, 4); } else { b.cachee = true; avancer(b, 0, 0, 0, 4, dt); if (d < 9 * U && !(q.repos > 0)) b.fuite = 1; }
+      return;
+    }
+    b.cachee = false;
+    // Pointe de vitesse, puis essoufflement
+    const k = q !== j ? 1.2 : (b.frais -= dt) > 0 ? 1.9 : 0.9;
+    avancer(b, (b.x - q.x) / d, (b.y - q.y) / d, v * k, 4, dt);
+    if (b.st.poison && (b.tPoison = (b.tPoison ?? 0) - dt) <= 0) { b.tPoison = 2.5; pouet(m, b); }
+  } else if (b.mode === 'chasse') chasser(m, b, v, vers, dt);
+  else if (b.mode === 'piste') vers(j.x, j.y, 0.8, 2);
+  else if (b.mode === 'curee') festoyer(m, b, vers, dt);
+  else if (b.mode === 'affut') vers(b.affut.x, b.affut.y, Math.min(0.5, dist(b, b.affut) / U), 2);
+  else if (b.mode === 'garde') {
+    const J = b.jardin, a = m.t * 0.3 + b.rang * 2.1, x = J.x + Math.cos(a) * J.r * 0.8, y = J.y + Math.sin(a) * J.r * 0.8;
+    vers(x, y, Math.min(0.7, Math.hypot(x - b.x, y - b.y) / U), 2);
+  } else if (b.mode === 'suit') {
+    const d = dist(b, j) || 1, k = d > j.r + b.r + 1.6 * U ? 1 : 0;
+    avancer(b, k * (j.x - b.x) / d, k * (j.y - b.y) / d, v * 1.35, 2.5, dt);
+  } else if (b.chef) { // il tient sa place dans le groupe
+    const c = b.chef, o = place(c, c.dir, b.rang, c.r * 1.75, Math.min(1, Math.hypot(c.vx, c.vy) / v), m.t), d = dist(o, b);
+    if (d > c.r * 0.5) vers(o.x, o.y, Math.min(1.1, d / (1.6 * U)), 3); else { avancer(b, 0, 0, 0, 2, dt); b.dir += ecartAngle(c.dir + Math.sin(m.t * 0.7 + b.ph) * 0.8 - b.dir) * dt; }
+  } else if (b.algue && !b.algue.fini) {
+    if (vers(b.algue.x, b.algue.y, 0.55, 2) < b.r + b.algue.r) { b.algue.fini = true; b.algue = null; b.bouche = 1; }
+  } else if (b.pre && dist(b, b.pre) < b.pre.r * 0.8 + b.r) { // il broute, mollement
+    b.dir += Math.sin(m.t * 0.5 + b.ph) * 0.5 * dt; avancer(b, 0, 0, 0, 2, dt); if (Math.sin(m.t * 5 + b.ph) > 0.4) b.bouche = Math.max(b.bouche, 0.45);
+  } else avancer(b, Math.cos(b.cap), Math.sin(b.cap), v * (b.repu ? 0.35 : 0.55), 1.5, dt);
+}
+
+/** La chasse : on approche, on sprinte tant qu'on a du souffle, on prend son élan, on fonce. Une meute encercle un gros morceau et attaque chacun son tour. */
+function chasser(m, b, v, vers, dt) {
+  const { U, joueur: j } = m, c = b.cible;
+  if (!c || c.fini || c.cachee || (c === j && m.mort)) { if (!(c?.cachee && nous(c))) b.cible = null; b.mode = 'balade'; b.tPense = 0; return; }
+  const d = dist(b, c) || 1, dx = (c.x - b.x) / d, dy = (c.y - b.y) / d, ecart = d - b.r - c.r, meute = b.nb > 1 && c === j;
+  if (b.arme > 0) { // il prend son élan : le joueur a le temps de réagir
+    avancer(b, dx * 0.05, dy * 0.05, v, 6, dt);
+    if ((b.arme -= dt) <= 0) {
+      if (b.st.electrique) decharge(m, b);
+      else { b.tCharge = 0.4; b.vx = dx * 8.5 * U; b.vy = dy * 8.5 * U; b.dir = Math.atan2(dy, dx); }
+      b.tCharger = 1.3 + (meute ? 0.5 * b.nb : 0);
+    }
+    return;
+  }
+  if (ecart < 2.5 * U && !b.tCharger && !(nous(c) && m.tAssaut > 0)) {
+    b.arme = b.st.electrique ? 0.8 : 0.5; if (nous(c)) m.tAssaut = 1.75 - 0.15 * m.partie.niveau;
+    evt(m, 'arme', { x: b.x, y: b.y, contre: c === j }); return;
+  }
+  if (b.jardin) { if (dist(c, b.jardin) > b.jardin.r + 5 * U) { b.cible = null; b.repos = 1.5; b.mode = 'garde'; return; } vers(c.x, c.y, 1, 2.6); return; }
+  const fonce = ecart < 5.5 * U; if (fonce) b.souffle -= dt / (meute ? 9 : 3.3);
+  if (b.souffle <= 0) { // à bout de souffle, il abandonne
+    if (nous(c)) { m.partie.style.malin++; evt(m, 'esquive', { x: b.x, y: b.y }); }
+    Object.assign(b, { repos: 7 + m.alea() * 4, souffle: 1, attire: 0, cible: null, mode: 'balade', cap: Math.atan2(-dy, -dx) + (m.alea() - 0.5) }); return;
+  }
+  if (meute && ecart < 6 * U) { const a = m.t * 0.6 + b.slot * TAU, R = c.r + b.r + 1.7 * U; vers(c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, 1.35, 3); }
+  else avancer(b, dx, dy, v * (fonce ? 1.5 : b.attire ? 1.15 : 0.9), 2.6, dt);
+}
+
+/** Autour d'une carcasse, chacun mange ; si elle est gardée par plus fort que soi, on tourne autour en attendant son heure. */
+function festoyer(m, b, vers, dt) {
+  const { U, joueur: j } = m, k = b.curee, d = dist(b, k), garde = m.st.viande && !m.mort && dist(j, k) < k.r + 3.2 * U;
+  if (garde && d < 6 * U) { const a = m.t * 0.5 + b.slot, R = k.r + b.r + 3.4 * U; vers(k.x + Math.cos(a) * R, k.y + Math.sin(a) * R, 0.9, 3); }
+  else if (d > k.r + b.r * 0.5) vers(k.x, k.y, 1.1, 3);
+  else { avancer(b, 0, 0, 0, 3, dt); b.bouche = Math.max(b.bouche, 0.7); if ((b.tMange = (b.tMange ?? 0.5) - dt) <= 0) { b.tMange = 0.7; k.reste--; repas(m, b, 0.09); } }
+}
+/** Un chasseur a mangé : une fois le ventre plein, il digère et ne fait plus peur à personne. */
+function repas(m, a, part) {
+  if (a.esp?.humeur === 'grognon') { a.repos = 9; a.cible = null; a.mode = 'balade'; } // il a fait place nette
+  if (a.esp?.humeur !== 'chasseur') return;
+  a.arme = 0; a.tCharger = Math.max(a.tCharger, 0.9);
+  if ((a.ventre += part) < 0.48) return;
+  Object.assign(a, { ventre: 0, souffle: 1, repos: 18 + m.alea() * 8, cible: null, curee: null, attire: 0, mode: 'balade', cap: a.cap + Math.PI * (0.6 + 0.8 * m.alea()) }); a.repu = a.repos;
 }
 
 /** Jardin : un garde-manger et souvent une coquille, défendus par des herbivores à cornes. */
@@ -505,16 +737,21 @@ function danser(m, dt) {
 export function pas(m, dt, entree) {
   const { partie: p, joueur: j, st } = m, U = m.U;
   m.t += dt;
-  m.tChant = Math.max(0, m.tChant - dt);
+  m.tChant = Math.max(0, m.tChant - dt); m.tAssaut = Math.max(0, m.tAssaut - dt);
   if (m.danse) { danser(m, dt); return; }
+  m.assauts = m.betes.filter(b => !b.allie && b.cible && nous(b.cible) && (b.arme > 0 || b.tCharge > 0));
   if (!m.mort) {
     p.temps += dt;
     for (const k of ['tMord', 'tPique', 'tMal', 'tCharge', 'tRechargeBond', 'tZap', 'protege', 'tPoison', 'sonne', 'tMache', 'tEmbuscade']) j[k] = Math.max(0, j[k] - dt);
     const n = Math.hypot(entree.x, entree.y), k = n > 1 ? 1 / n : 1;
     if (entree.bond && !j.tRechargeBond) {
       if (n > 0.2) j.dir = Math.atan2(entree.y, entree.x);
+      // Un peu d'aide à la visée contre celui qui attaque
+      const q = p.social === 'solo' && m.assauts.filter(h => dist(h, j) < h.r + j.r + 3.6 * U).sort((a, b) => dist(a, j) - dist(b, j))[0], a = q && ecartAngle(Math.atan2(q.y - j.y, q.x - j.x) - j.dir);
+      if (q && Math.abs(a) < 0.8) j.dir += a;
       j.tCharge = 0.3; j.tRechargeBond = st.recharge;
       evt(m, 'bond', { x: j.x, y: j.y });
+      if (p.bande) eclater(m);
     }
     if (j.tCharge) {
       const v = 14 * U * st.bond;
@@ -522,11 +759,12 @@ export function pas(m, dt, entree) {
     } else avancer(j, entree.x * k, entree.y * k, 5.2 * U * st.vitesse * (j.sonne ? 0.4 : 1), 3.5 * st.accel, dt);
     // Immobile dans une grosse algue, on disparaît ; un solitaire en surgit plus fort
     const vj = Math.hypot(j.vx, j.vy), abri = m.grosses.find(g => dist(g, j) < g.r);
-    j.cachee = !!abri && vj < 1.4 * U && !j.tMache;
+    if (vj > U) j.cap += ecartAngle(Math.atan2(j.vy, j.vx) - j.cap) * (1 - Math.exp(-2.6 * dt));
+    j.cachee = !!abri && vj < 1.4 * U && !j.tMache; m.abri = j.cachee ? abri : null;
     if (j.cachee) j.tEmbuscade = 0.9;
     if (entree.zap && st.electrique && !j.tZap) { j.tZap = 9 - 2 * st.electrique; decharge(m, j); }
     if (entree.chant && peutChanter(m)) chanter(m);
-    if (p.bande) viser(m, dt);
+    if (p.social === 'bande') { if (j.pv > 0) j.pv = Math.min(j.pvMax, j.pv + dt / 6); if (p.bande) viser(m, dt); }
   }
   for (const b of m.betes) vivre(m, b, dt);
   const tous = m.mort ? m.betes : [j, ...m.betes];
@@ -546,7 +784,7 @@ export function pas(m, dt, entree) {
 }
 
 function manger(m, dt) {
-  const { joueur: j, st, U } = m, bouches = pointsDe(j, estBouche);
+  const { joueur: j, st, U, partie: p, alea } = m, bouches = pointsDe(j, estBouche);
   for (const f of m.miettes) {
     f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 1 - 2 * dt; f.vy *= 1 - 2 * dt;
     if (f.type === 'algue' ? !st.plantes : !st.viande) continue;
@@ -554,7 +792,7 @@ function manger(m, dt) {
       const d = dist(f, b);
       if (d < 0.45 * j.r + f.r) {
         f.fini = true; j.bouche = 1;
-        if (f.type === 'algue') m.partie.style.paisible++;
+        if (f.type === 'algue') p.style.paisible++;
         evt(m, 'miam', { x: f.x, y: f.y, type: f.type, n: f.n });
         gagner(m, f.n);
         break;
@@ -563,28 +801,27 @@ function manger(m, dt) {
     }
   }
   m.miettes = m.miettes.filter(f => !f.fini);
-  if (!st.plantes) return;
-  // On broute une grosse algue sur place, sauf si un chasseur rôde et qu'on retient son souffle
-  const alerte = m.betes.some(b => b.esp.humeur === 'chasseur' && b.r > j.r * 0.87
-    && (b.cible ? memeCamp(b.cible, j) && dist(b, j) < 14 * U : b.repos <= 0 && dist(b, j) < (1 + 9 * vuDeLoin(m.partie)) * U + b.r + j.r)), immobile = Math.hypot(j.vx, j.vy) < 1.4 * U;
-  for (const g of m.grosses) {
-    if (g.reste <= 0 || (alerte && immobile) || !(dist(j, g) < g.r || bouches.some(b => dist(b, g) < g.r + 0.2 * j.r))) continue; // dedans, on mange quel que soit le sens
-    j.bouche = Math.max(j.bouche, 0.7); j.tMache = 0.3;
-    if ((g.t -= dt) > 0) continue;
-    g.t = 0.4; g.reste--; m.partie.style.paisible++;
-    evt(m, 'miam', { x: g.x + (m.alea() - 0.5) * g.r, y: g.y + (m.alea() - 0.5) * g.r, type: 'algue', n: 1 });
-    gagner(m, 1);
+  // On broute une grosse algue ou on dévore une carcasse sur place ; mais si un chasseur rôde et qu'on ne bouge plus, on retient son souffle
+  const alerte = m.betes.some(b => b.esp.humeur === 'chasseur' && !b.affut && !(b.fuite > 0) && (b.cible ? nous(b.cible) && dist(b, j) < 14 * U : b.repos <= 0 && dist(b, j) < 9 * U + b.r)), souffle = alerte && Math.hypot(j.vx, j.vy) < 1.4 * U, membres = m.betes.filter(b => b.membre);
+  for (const [l, type, mange] of [[m.grosses, 'algue', st.plantes && !souffle], [m.carcasses, 'viande', st.viande]]) if (mange) for (const g of l) {
+    const bouchee = (x, y, allie) => { g.reste--; if (type === 'algue') p.style.paisible++; evt(m, 'miam', { x, y, type, n: 1, allie }); gagner(m, 1); };
+    if (g.reste > 0 && (dist(j, g) < g.r || bouches.some(b => dist(b, g) < g.r + 0.2 * j.r))) { // dedans, on mange quel que soit le sens
+      j.bouche = Math.max(j.bouche, 0.7); j.tMache = 0.3;
+      if ((g.t -= dt) <= 0) { g.t = p.social === 'bande' && type === 'algue' ? 0.65 : 0.4; // petit poisson, petite bouche
+        bouchee(g.x + (alea() - 0.5) * g.r, g.y + (alea() - 0.5) * g.r); }
+    }
+    for (const b of membres) if (g.reste > 0 && !(b.eclat > 0) && dist(b, g) < g.r + b.r && (b.tBroute -= dt) <= 0) { b.tBroute = type === 'algue' ? 8 : 1.6; b.bouche = 1; bouchee(b.x, b.y, true); }
   }
 }
 
 function gagner(m, n) {
   const { partie: p, joueur: j } = m;
-  p.adn += n;
-  if ((j.faim += n) >= 6) { j.faim = 0; if (j.pv < j.pvMax) { j.pv = Math.min(j.pvMax, j.pv + 1); evt(m, 'soin'); } }
-  // Une bande bien nourrie se repeuple toute seule
-  if (p.bande < tailleBande(p) && (m.portee = (m.portee ?? 0) + n) >= 30) {
-    m.portee = 0; p.bande++;
-    evt(m, 'renfort');
+  p.adn += n; j.faim += n;
+  // Un solitaire guérit lentement ; un banc bien nourri se repeuple tout seul
+  if (p.social === 'solo') { if (j.faim >= 18) { j.faim = 0; if (j.pv < j.pvMax) { j.pv = Math.min(j.pvMax, j.pv + 1); evt(m, 'soin'); } } }
+  else if (p.bande < tailleBande(p) && j.faim >= (m.st.viande ? 20 : 11)) {
+    j.faim = 0; p.bande++;
+    evt(m, 'renfort', { x: j.x, y: j.y });
     m.renfort = true; // ajouté en fin de pas : on est peut-être en train de parcourir les bêtes
   }
   if (p.pret) return;
@@ -594,7 +831,7 @@ function gagner(m, n) {
       p.niveau++; p.croissance = 0;
       majCorps(m);
       j.protege = 3;
-      evt(m, 'niveau', { n: p.niveau });
+      evt(m, 'niveau', { n: p.niveau, geant: CHASSEURS.find(e => e.palier === p.niveau) });
     } else {
       p.croissance = SEUILS[4]; p.pret = true;
       m.surface = { y: j.y - 45 * m.U };
@@ -612,116 +849,11 @@ export function bruit(m) {
   return !m.st.viande || m.mort ? 0 : j.cachee ? 0.3 : (0.7 + 3.4 * Math.min(1, Math.hypot(j.vx, j.vy) / (5 * m.U))) * vuDeLoin(m.partie);
 }
 
-function penser(m, b) {
-  const { joueur: j, U, partie: p } = m, h = b.esp.humeur, dj = dist(b, j) - b.r - j.r;
-  const cache = m.mort || j.protege || (j.cachee && dj > 0.3 * U), flair = b.attire > 0 ? 24 : 8;
-  b.tPense = 0.2 + m.alea() * 0.2;
-  // 1. Fuir : blessé, espèce qui craint le joueur, ou plus gros chasseur en approche
-  if (b.fuite > 0 && b.menace && !b.menace.fini) { b.mode = 'fuite'; return; }
-  let menace = null;
-  // Un carnivore s'entend de loin quand il fonce, à peine quand il glisse doucement ; un herbivore n'effraie personne
-  const entendu = bruit(m) * (h === 'peureux' ? 1.3 : 1) * (craint(m, b.esp) ? 1.4 : 1);
-  if ((h === 'paisible' || h === 'peureux' || craint(m, b.esp)) && h !== 'gardien' && b.r < j.r * 1.3 && dj < entendu * U) menace = j;
-  if (!menace && h !== 'chasseur' && h !== 'gardien') menace = m.betes.find(o => o.esp.humeur === 'chasseur' && o.cible === b && dist(o, b) < 7 * U);
-  if (menace) { b.mode = 'fuite'; b.menace = menace; b.fuite = 0.8; b.cible = null; return; }
-  if (h === 'gardien') { // il charge tout intrus dans son jardin, puis retourne à son poste
-    const J = b.jardin, dedans = o => dist(o, J) < J.r + 2.5 * U, la = dist(b, J) < J.r + 7 * U && b.repos <= 0;
-    const intrus = la ? [...(cache ? [] : [j]), ...m.betes.filter(o => o.membre)].filter(dedans).sort((a, c) => dist(a, b) - dist(c, b))[0] : null;
-    if (intrus && intrus !== b.cible) { b.chasse = 0; if (intrus === j) evt(m, 'gardien', { b }); }
-    b.cible = intrus ?? null; b.mode = intrus ? 'chasse' : 'garde';
-    return;
-  }
-  // 2. Attaquer
-  if ((h === 'chasseur' || h === 'grognon') && b.repos <= 0) {
-    let proie = null, best = h === 'chasseur' ? flair * U : 2.6 * U + b.r;
-    // Un troupeau armé fait réfléchir ; un herbivore se repère de plus loin qu'un carnivore
-    const intimide = p.bande >= 3 && arme(m) && b.r < j.r * 1.45 && !b.attire, regime = m.st.viande ? (m.st.plantes ? 1 : 0.8) : 1.25;
-    if (!cache && !intimide && dj < best * (b.attire > 0 ? 1 : vuDeLoin(p) * regime) && j.r < b.r * (h === 'chasseur' ? 1.15 : 1.5)) { proie = j; best = dj; }
-    if (h === 'chasseur') for (const o of m.betes) {
-      if (o.esp === b.esp || o.partenaire || (o.membre && (intimide || j.cachee)) || o.r > b.r * 0.85) continue;
-      const d = (dist(o, b) - b.r - o.r) * (o.membre ? 1.1 : 1.3);
-      if (d < best) { best = d; proie = o; }
-    }
-    if (proie) {
-      if (proie === j && b.cible !== j) evt(m, 'repere', { b });
-      if (proie !== b.cible) b.chasse = 0;
-      b.mode = 'chasse'; b.cible = proie;
-      return;
-    }
-  }
-  if (b.cible === j && b.chasse > 2 && !m.mort) { p.style.malin++; evt(m, 'esquive', { x: b.x, y: b.y }); }
-  if (b.cible === j && j.cachee) { b.repos = 6; b.cap = Math.atan2(b.y - j.y, b.x - j.x); } // semé, il repart ailleurs
-  b.cible = null; b.chasse = 0;
-  // 3. Les paisibles suivent un joueur doux
-  if (h === 'paisible' && p.style.paisible > 40 && styleDominant(p) === 'paisible' && !p.tues[b.esp.nom] && b.r < j.r * 1.1 && dj < 7 * U && !m.mort) {
-    if (b.mode !== 'suit') evt(m, 'ami', { b });
-    b.mode = 'suit'; return;
-  }
-  // 4. Brouter ou flâner
-  b.mode = 'balade';
-  if (b.st.plantes) {
-    let best = 5 * U;
-    b.algue = null;
-    for (const f of m.miettes) if (f.type === 'algue') { const d = dist(f, b); if (d < best) { best = d; b.algue = f; } }
-  }
-  if (b.jardin && dist(b, b.jardin) > b.jardin.r) { b.algue = null; b.cap = Math.atan2(b.jardin.y - b.y, b.jardin.x - b.x); }
-  else if (m.alea() < 0.15) b.cap += (m.alea() - 0.5) * 2;
-  // Un chasseur contourne les grosses algues, sinon il buterait sur qui s'y cache
-  const g = h === 'chasseur' && m.grosses.find(g => dist(g, b) < g.r + b.r + 1.5 * U);
-  if (g) b.cap = Math.atan2(b.y - g.y, b.x - g.x) + (m.alea() - 0.5);
-}
-
-function vivre(m, b, dt) {
-  const { U, joueur: j } = m;
-  for (const k of ['tMord', 'tPique', 'tMal', 'repos', 'fuite', 'tCharger', 'tCharge', 'attire']) b[k] = Math.max(0, (b[k] ?? 0) - dt);
-  if (b.sonne > 0) { b.sonne -= dt; b.arme = 0; avancer(b, 0, 0, 0, 3, dt); return; }
-  if (b.allie) { vivreAllie(m, b, dt); return; }
-  if ((b.tPense -= dt) <= 0) penser(m, b);
-  const v = b.esp.vit * U * (b.r / U) ** 0.35;
-  if (b.mode !== 'fuite') b.frais = Math.min(2.2, b.frais + dt * 0.4);
-  if (b.tCharge) return; // en pleine charge : trajectoire tenue
-  if (b.mode === 'fuite') {
-    const d = dist(b, b.menace) || 1;
-    // Pointe de vitesse, puis essoufflement
-    const k = b.menace !== j ? 1.2 : (b.frais -= dt) > 0 ? 1.9 : 0.9;
-    avancer(b, (b.x - b.menace.x) / d, (b.y - b.menace.y) / d, v * k, 4, dt);
-    if (b.st.poison && (b.tPoison = (b.tPoison ?? 0) - dt) <= 0) { b.tPoison = 2.5; pouet(m, b); }
-  } else if (b.mode === 'chasse') {
-    const c = b.cible;
-    if (c.fini || (c === j && m.mort)) { b.cible = null; b.mode = 'balade'; return; }
-    const d = dist(b, c) || 1, dx = (c.x - b.x) / d, dy = (c.y - b.y) / d;
-    b.chasse += dt;
-    if (b.chasse > 7) { // il se lasse
-      if (c === j) { m.partie.style.malin++; evt(m, 'esquive', { x: b.x, y: b.y }); }
-      b.repos = b.jardin ? 1.5 : 6; b.mode = 'balade'; b.cible = null; b.chasse = 0; b.cap = b.dir + Math.PI / 2;
-    } else if (b.arme > 0) { // il prend son élan : le joueur a le temps d'esquiver
-      avancer(b, dx * 0.05, dy * 0.05, v, 6, dt);
-      if ((b.arme -= dt) <= 0) {
-        if (b.st.electrique) decharge(m, b);
-        else { b.tCharge = 0.4; b.vx = dx * 8.5 * U; b.vy = dy * 8.5 * U; b.dir = Math.atan2(dy, dx); }
-        b.tCharger = 3.2;
-      }
-    } else if (!b.tCharger && d - b.r - c.r < 2.6 * U) { b.arme = b.st.electrique ? 0.8 : 0.5; evt(m, 'arme', { x: b.x, y: b.y, contre: c === j }); }
-    else avancer(b, dx, dy, v, 2.6, dt);
-  } else if (b.mode === 'garde') {
-    const J = b.jardin, a = m.t * 0.3 + b.rang * 2.1, x = J.x + Math.cos(a) * J.r * 0.8 - b.x, y = J.y + Math.sin(a) * J.r * 0.8 - b.y, d = Math.hypot(x, y) || 1;
-    avancer(b, x / d, y / d, v * Math.min(0.7, d / U), 2, dt);
-  } else if (b.mode === 'suit') {
-    const d = dist(b, j) || 1, k = d > j.r + b.r + 1.6 * U ? 1 : 0;
-    avancer(b, k * (j.x - b.x) / d, k * (j.y - b.y) / d, v * 1.35, 2.5, dt);
-  } else if (b.algue && !b.algue.fini) {
-    const d = dist(b, b.algue) || 1;
-    avancer(b, (b.algue.x - b.x) / d, (b.algue.y - b.y) / d, v * 0.55, 2, dt);
-    if (d < b.r + b.algue.r) { b.algue.fini = true; b.algue = null; b.bouche = 1; }
-  } else avancer(b, Math.cos(b.cap), Math.sin(b.cap), v * 0.5, 1.5, dt);
-}
-
-const HOSTILES = ['chasseur', 'grognon', 'gardien'];
 /** Un bond double les dégâts, une embuscade de solitaire les triple. */
 const elan = ({ joueur: j, partie: p }) => (!j.tCharge ? 1 : p.social === 'solo' && j.tEmbuscade ? 3 : 2);
 
 function contacts(m, tous) {
-  const { joueur: j } = m;
+  const { joueur: j, partie: p } = m, solo = p.social === 'solo';
   for (const a of tous) {
     if (a.fini || a.sonne > 0) continue;
     const mord = a.joueur ? m.st.morsure : a.membre ? a.cible && a.st.morsure && Math.max(0.5, a.st.morsure * 0.75) : a.cible && a.st.morsure;
@@ -731,17 +863,20 @@ function contacts(m, tous) {
       if (a === b || b.fini || a.fini || memeCamp(a, b)) continue;
       const d = dist(a, b);
       if (d > (a.r + b.r) * 1.6) continue;
-      if (bouches.length && (a.joueur || a.cible === b) && bouches.some(p => dist(p, b) < b.r * 0.95 + a.r * 0.15)) {
+      if (solo && a.joueur && a.tCharge && (HOSTILES.includes(b.esp.humeur) || b.cible === j) && d < (a.r + b.r) * 1.12) bousculer(m, b);
+      // Contre nous, on ne mord qu'en pleine charge, donc jamais sans prévenir ; mais dans un banc, on croque ce qui passe à portée de gueule
+      if (bouches.length && (a.joueur || (nous(b) ? a.tCharge && a.cible && nous(a.cible) : a.cible === b)) && bouches.some(q => dist(q, b) < b.r * 0.95 + a.r * 0.15)) {
         a.bouche = 1;
-        if (!b.joueur && !b.allie && b.r < a.r * 0.78) avaler(m, a, b);
+        if (!b.joueur && b.r < a.r * 0.78 && !(b.membre && b.pv > 1) && (a.joueur || !a.tMord)) { a.tMord = 0.45; avaler(m, a, b); }
         else if (!a.tMord) {
           a.tMord = 0.45;
-          if (a.joueur && !b.fini) { m.visee = b; m.tVisee = 3; }
-          const n = b.joueur || b.allie ? (a.r > j.r * 1.7 ? 2 : 1) : mord * borne(a.r / b.r, 0.5, 2) * (a.joueur ? elan(m) : 1);
+          if (a.joueur) { m.visee = b; m.tVisee = 3; }
+          const n = nous(b) ? (a.r > j.r * 1.55 ? 2 : 1) : mord * borne(a.r / b.r, 0.5, 2) * (a.joueur ? elan(m) : 1);
           blesser(m, b, n, a);
         }
       }
-      if (pointes.length && !a.tPique && ((a.joueur && (a.tCharge || m.st.viande || HOSTILES.includes(b.esp.humeur))) || a.cible === b || (b.cible && memeCamp(a, b.cible)) || (!a.allie && (b.joueur || b.allie)) || b.cible === a) && pointes.some(p => dist(p, b) < b.r * 0.95 + a.r * 0.22)) {
+      if (a.fini || b.fini) continue;
+      if (pointes.length && !a.tPique && ((a.joueur && (a.tCharge || m.st.viande || HOSTILES.includes(b.esp.humeur))) || a.cible === b || (b.cible && memeCamp(a, b.cible)) || (!a.allie && nous(b) && (HOSTILES.includes(a.esp.humeur) || m.st.viande)) || b.cible === a) && pointes.some(q => dist(q, b) < b.r * 0.95 + a.r * 0.22)) {
         if (a.joueur) { m.visee = b; m.tVisee = 3; }
         if (blesser(m, b, a.membre ? 0.5 : a.joueur ? elan(m) : 1, a)) a.tPique = 0.4;
       }
@@ -762,24 +897,29 @@ function victoire(m, b) {
   const p = m.partie, n = (p.tues[b.esp.nom] = (p.tues[b.esp.nom] ?? 0) + 1);
   p.style.chasseur++;
   if (!m.st.viande) { evt(m, 'miam', { x: b.x, y: b.y, type: 'algue', n: 3 }); gagner(m, 3); }
-  // Une prise attire les charognards : il faut manger vite
-  else if (m.alea() < 0.3 && attirer(m, 1, p.niveau > 1 && m.alea() < 0.4)) evt(m, 'charognard');
   if (n === 4) evt(m, 'craint', { nom: b.esp.nom });
   const butin = b.corps.pieces.map(q => q.id).find(id => !p.debloque.includes(id));
   if (butin && !m.capsule && m.alea() < 0.35) m.capsule = { x: b.x, y: b.y, id: butin };
 }
 
 const tombe = b => { b.fini = true; if (b.esp.humeur === 'gardien') b.jardin.gardes--; };
+/** Un poisson du banc y passe. S'il était piquant, le chasseur le regrette. */
+function perdre(m, b, src) {
+  b.fini = true; m.partie.bande--; m.renfort = true; // les rangs se resserrent
+  evt(m, 'compagnon', { x: b.x, y: b.y, reste: m.partie.bande, par: src.esp?.nom });
+  if (m.st.epines && src.pv && !src.fini) blesser(m, src, m.st.epines, b);
+}
 
 function avaler(m, a, b) {
-  tombe(b);
   evt(m, 'gobe', { x: b.x, y: b.y, c: b.corps.c1, joueur: !!a.joueur });
-  if (a.membre || a.joueur) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 4 }); gagner(m, 4); }
-  else { a.repos = 7; a.cible = null; a.mode = 'balade'; miette(m, 'viande', b.x, b.y, 2 * m.U); }
+  if (b.membre) { perdre(m, b, a); repas(m, a, b.r / a.r); return; }
+  tombe(b);
+  if (nous(a)) { victoire(m, b); evt(m, 'miam', { x: b.x, y: b.y, type: 'gobe', n: 4 }); gagner(m, 4); }
+  else { repas(m, a, b.r / a.r); miette(m, 'viande', b.x, b.y, 2 * m.U); }
 }
 
 function blesser(m, v, n, src) {
-  if (v.tMal > 0 || v.partenaire || (v.joueur && (v.tCharge || v.protege || m.mort))) return false;
+  if (v.tMal > 0 || v.partenaire || v.fini || (v.joueur && (v.tCharge || v.protege || m.mort))) return false;
   const d = dist(v, src) || 1, cote = Math.abs(ecartAngle(Math.atan2(src.y - v.y, src.x - v.x) - v.dir));
   if (src.corps && v.corps.pieces.some(p => p.id === 'carapace' && Math.abs(p.a - cote) < 0.6)) n -= 1;
   v.tMal = v.joueur ? 0.9 : 0.25;
@@ -787,30 +927,28 @@ function blesser(m, v, n, src) {
   v.pv -= n;
   v.vx += (v.x - src.x) / d * 7 * m.U; v.vy += (v.y - src.y) / d * 7 * m.U;
   evt(m, 'mal', { x: v.x, y: v.y, joueur: !!v.joueur, c: v.corps.c1 });
-  if (v.joueur) { m.coupable = src.esp?.nom; return true; }
-  if (v.pv <= 0 && v.membre) {
-    v.fini = true; m.partie.bande--;
-    evt(m, 'pop', { x: v.x, y: v.y, c: v.corps.c1, r: v.r });
-    evt(m, 'compagnon', { reste: m.partie.bande });
-  } else if (v.pv <= 0) {
+  if (v.joueur) { m.coupable = src.esp?.nom; if (v.pv <= 0 && src.pv) repas(m, src, v.r / src.r); return true; }
+  if (v.pv <= 0 && v.membre) { perdre(m, v, src); if (src.pv) repas(m, src, v.r / src.r); }
+  else if (v.pv <= 0) {
     tombe(v);
     evt(m, 'pop', { x: v.x, y: v.y, c: v.corps.c1, r: v.r });
-    const nb = borne(Math.round(3 + v.r / m.U * 2), 3, 8);
-    for (let i = 0; i < nb; i++) miette(m, 'viande', v.x, v.y, 3 * m.U, 2);
-    if (src.joueur || src.allie) victoire(m, v);
-    if (src.membre && m.st.viande) { evt(m, 'miam', { x: v.x, y: v.y, type: 'gobe', n: 3, allie: true }); gagner(m, 3); }
+    const k = carcasse(m, v);
+    if (src.joueur || src.allie) { victoire(m, v); if (m.st.viande) odeur(m, k); }
+    else if (src.esp?.humeur === 'chasseur') { src.curee = k; src.cible = null; }
   } else if (HOSTILES.includes(v.esp.humeur)) {
-    if (v.pv < v.pvMax * 0.35 && v.esp.humeur !== 'gardien') { v.fuite = 3; v.menace = src; v.tPense = 0; }
-    else { v.repos = 0; v.cible = src; v.mode = 'chasse'; v.chasse = 0; }
-  } else { v.fuite = 3; v.menace = src; v.tPense = 0; }
+    if (v.pv < v.pvMax * 0.35 && v.esp.humeur !== 'gardien') deguerpir(m, v, src);
+    else { v.repos = 0; v.affut = null; v.cible = src; v.mode = 'chasse'; v.nb ??= 1; v.slot ??= 0; }
+  } else { v.fuite = 3; v.menace = src; v.abri = null; v.tPense = 0; v.mode = 'fuite'; }
   return true;
 }
 
 function decharge(m, src) {
   const R = 4 * m.U + src.r;
   evt(m, 'zap', { x: src.x, y: src.y, r: R });
-  for (const b of m.mort ? m.betes : [m.joueur, ...m.betes]) {
+  let banc = 0;
+  for (const b of (m.mort ? m.betes : [m.joueur, ...m.betes]).sort((a, b) => dist(a, src) - dist(b, src))) {
     if (b === src || b.fini || memeCamp(b, src) || dist(b, src) > R + b.r * 0.5) continue;
+    if (nous(b) && ++banc > 2) { b.sonne = 0.9; continue; } // les plus proches encaissent, les autres ne sont que sonnés
     if (blesser(m, b, 1, { x: src.x, y: src.y, esp: src.esp, joueur: src.joueur }) && !b.fini) { b.sonne = b.joueur ? 0.9 : 2; b.tCharge = 0; }
   }
 }
@@ -822,10 +960,10 @@ function pouet(m, src) {
 
 function nuages(m, dt, tous) {
   const { joueur: j } = m;
-  if (!m.mort && m.st.poison && !j.tPoison && m.betes.some(b => b.cible === j && dist(b, j) < 5 * m.U + b.r)) { j.tPoison = 1.6; pouet(m, j); }
-  for (const n of m.nuages) {
+  if (!m.mort && m.st.poison && !j.tPoison && m.betes.some(b => !b.allie && b.cible && nous(b.cible) && dist(b, j) < 5 * m.U + b.r)) { j.tPoison = 1.6; pouet(m, j); }
+  for (const n of m.nuages) { // un doux n’empeste que ceux qui le mangent
     n.t -= dt;
-    for (const b of tous) if (b !== n.src && !memeCamp(b, n.src) && !b.fini && dist(b, n) < n.r + b.r * 0.4 && !((n.touche ??= new Map()).get(b) > m.t)) {
+    for (const b of tous) if (b !== n.src && !memeCamp(b, n.src) && (m.st.viande || !nous(b)) && !b.fini && dist(b, n) < n.r + b.r * 0.4 && !((n.touche ??= new Map()).get(b) > m.t)) {
       n.touche.set(b, m.t + 1);
       blesser(m, b, 1, { x: n.x, y: n.y, esp: n.src.esp, joueur: n.src.joueur });
     }
@@ -834,8 +972,13 @@ function nuages(m, dt, tous) {
 }
 
 function objectifs(m, dt) {
-  const { partie: p, joueur: j, U, alea } = m;
-  j.chasseurs = m.betes.filter(b => b.cible === j).length;
+  const { partie: p, joueur: j, U, alea } = m, contre = m.betes.filter(b => !b.allie && b.cible && nous(b.cible));
+  j.chasseurs = contre.length;
+  for (const k of m.carcasses) { k.age += dt; k.x += k.vx * dt; k.y += k.vy * dt; k.vx *= 1 - 1.5 * dt; k.vy *= 1 - 1.5 * dt; }
+  // La mer ne dort jamais : quand tout est calme depuis un moment, des affamés remontent notre piste
+  if (p.temps > 45 && !contre.length && !m.partenaire && (m.tVisite -= dt) <= 0) { m.tVisite = MER[p.social].visite * (1.08 - 0.04 * p.niveau) * (0.75 + 0.5 * alea()) * (m.st.viande ? 1.25 : 1); attirer(m); }
+  const geant = !m.geant && m.betes.find(b => b.esp.humeur === 'chasseur' && b.r > 1.7 * U && dist(b, j) < 9 * U);
+  if (geant) { m.geant = true; evt(m, 'geant', { b: geant }); }
   // Coquilles dorées : elles contiennent une pièce inconnue
   if (!m.capsule) {
     if ((m.tCapsule -= dt) <= 0) {
@@ -868,21 +1011,22 @@ function objectifs(m, dt) {
   if (q && dist(q, j) < q.r + j.r + 0.7 * U) {
     m.danse = 2.4; m.centre = { x: (q.x + j.x) / 2, y: (q.y + j.y) / 2 }; m.angleDanse = Math.atan2(j.y - q.y, j.x - q.x);
     j.pv = j.pvMax; j.protege = 3; j.tCharge = 0;
-    for (const b of m.betes) if (!b.allie && b.cible) { b.cible = null; b.mode = 'balade'; b.repos = 5; }
+    for (const b of contre) { b.cible = null; b.mode = 'balade'; b.repos = 5; b.attire = 0; }
     evt(m, 'danse', { x: q.x, y: q.y });
   } else if (q && dist(q, j) > 130 * U) { q.fini = true; m.partenaire = null; evt(m, 'parti'); }
   if (m.surface && !p.fini && j.y < m.surface.y + j.r) { p.fini = true; evt(m, 'fin'); }
 }
 
-/** En bande, un compagnon prend la relève tant qu'il en reste un. */
+/** On vit tant qu'il reste un poisson dans le banc : on continue dans la peau du plus proche. */
 function relever(m) {
   const { joueur: j, partie: p } = m;
   const b = m.betes.filter(b => b.membre && !b.fini).sort((a, b) => dist(a, j) - dist(b, j))[0];
   if (!b) return false;
-  evt(m, 'releve', { x: j.x, y: j.y, c: j.corps.c1, reste: p.bande - 1 });
   b.fini = true; p.bande--;
-  Object.assign(j, { x: b.x, y: b.y, vx: 0, vy: 0, dir: b.dir, pv: j.pvMax, protege: 2.5, tMal: 0, tCharge: 0, sonne: 0 });
-  for (const o of m.betes) if (o.cible === j || o.cible === b) { o.cible = null; o.mode = 'balade'; o.repos = 2; }
+  evt(m, 'releve', { x: j.x, y: j.y, c: j.corps.c1, reste: p.bande });
+  Object.assign(j, { x: b.x, y: b.y, vx: b.vx, vy: b.vy, dir: b.dir, pv: j.pvMax, protege: 1.2, tMal: 0, tCharge: 0, sonne: 0 });
+  for (const o of m.betes) if (o.cible === j || o.cible === b) { o.cible = null; o.mode = 'balade'; o.tPense = 1; }
+  m.renfort = true;
   return true;
 }
 
@@ -904,12 +1048,11 @@ function mourir(m) {
 export function renaitre(m) {
   const { joueur: j, partie: p } = m, d = dist(p.ponte, j), k = d > 40 * m.U ? 30 * m.U / d : 1;
   m.mort = false;
-  p.bande = p.social === 'bande' ? 1 : 0;
+  p.bande = p.social === 'bande' ? Math.ceil(tailleBande(p) / 2) : 0;
   p.ponte = { x: j.x + (p.ponte.x - j.x) * k, y: j.y + (p.ponte.y - j.y) * k };
   Object.assign(j, { ...p.ponte, vx: 0, vy: 0, dir: -Math.PI / 2, sonne: 0, tCharge: 0, tMal: 0, faim: 0, protege: 4 });
   majCorps(m);
-  m.nuages = []; m.visee = null;
-  m.betes = m.betes.filter(b => b.esp.humeur === 'gardien' || dist(b, j) > (b.esp.humeur === 'chasseur' ? 14 : 6) * m.U);
-  m.betes = m.betes.filter(b => !b.membre);
+  m.nuages = []; m.visee = null; m.tVisite = MER[p.social].visite;
+  m.betes = m.betes.filter(b => !b.membre && (b.esp.humeur === 'gardien' || dist(b, j) > (b.esp.humeur === 'chasseur' ? 14 : 6) * m.U));
   peupler(m, true); rassembler(m);
 }

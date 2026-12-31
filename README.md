@@ -6,7 +6,11 @@ Un jeu d'évolution dans le navigateur : pars d'une cellule minuscule et fais gr
 
 Sur iPhone : ouvrir le lien dans Safari, bouton Partager, puis « Sur l'écran d'accueil ».
 
-Quatre façons de jouer : algues ou viande, seule ou en bande. Un carnivore traque des proies qui l'entendent venir ; un herbivore se cache, broute et conquiert des jardins gardés. Pour évoluer, il faut chanter, trouver un partenaire et pondre.
+D'abord, la mer et sa chaîne alimentaire. Quatre façons d'y vivre :
+- **Algues** : brouter, se cacher dans les grosses algues, conquérir des jardins gardés. **Viande** : traquer des proies qui entendent venir, puis défendre sa prise contre les charognards.
+- **Seule** : énorme et coriace. Un chasseur de même taille n'ose pas venir seul, et un bond le repousse. **En bande** : petits et fragiles, mais nombreux. La vie se compte en poissons, et le banc éclate pour semer un chasseur.
+
+Les chasseurs ont faim, se fatiguent, digèrent, guettent dans les algues et attaquent à plusieurs plus gros qu'eux. En grandissant, les géants d'hier font ta taille. Pour évoluer, il faut chanter, trouver un partenaire et pondre.
 
 Ensuite, la terre ferme. On façonne son corps (quatre pattes, debout, coureur ou six pattes), puis on explore quatre régions reliées par des chemins. Chacune a son paysage, son danger et un peuple à charmer ou à dominer, jusqu'au Grand Rassemblement.
 

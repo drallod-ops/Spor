@@ -52,6 +52,9 @@ input:not([type=file]) { font: inherit; font-size: 18px; color: inherit; width: 
 #coeurs i + i { margin-left: min(1px, calc((50vw - min(19vw, 165px) - 33px - var(--g)) / var(--n) - 25px)); } /* beaucoup de cœurs : ils se chevauchent plutôt que de passer sous la jauge */
 #coeurs i { width: 25px; flex: none; height: 23px; background: var(--vide) center / contain no-repeat; }
 #coeurs i.p { background-image: var(--coeur); }
+#coeurs:has(svg) { flex-wrap: wrap; gap: 2px 3px; width: calc(50vw - min(19vw, 165px) - 14px - var(--g)); padding-top: 2px; }
+#coeurs svg { width: 21px; height: 15px; overflow: visible; fill: rgba(24, 22, 66, .5); stroke: var(--encre); stroke-width: 2.2; stroke-linejoin: round; paint-order: stroke; }
+#coeurs svg.p { fill: currentColor; } #coeurs circle { stroke: none; fill: transparent; } #coeurs .p circle { fill: var(--encre); }
 #reserve { display: flex; align-items: center; gap: 8px; margin-top: 5px; height: 32px; }
 #adn { display: inline-flex; align-items: center; gap: 5px; font-size: 21px; font-weight: 900; text-shadow: 0 0 3px var(--encre), 0 2px 3px var(--encre), 0 0 8px rgba(24, 22, 66, .6); }
 .helice { width: 20px; height: 24px; display: inline-block; background: var(--adn) center / contain no-repeat; }

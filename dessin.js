@@ -324,6 +324,15 @@ export function dessinerViande(c, f, t) {
   tacheClaire(c, rose, f.x, f.y, f.r * 2.2, 0.3); poserImage(c, k, f.x, f.y + sin(t * 2 + f.ph) * f.r * 0.15, f.r * 1.15, f.ph + sin(t + f.ph) * 0.3);
 }
 
+/** Carcasse : la viande s'en va morceau par morceau, les côtes restent. */
+export function dessinerCarcasse(c, k, t) {
+  const plein1 = k.reste / k.max, a = k.ph + sin(t * 0.5 + k.ph) * 0.12, r = k.r * 1.1;
+  const chair = image('chair', q => { const p = chemin(z => { for (let i = 0; i <= 40; i++) { const b = i / 40 * TAU, R = 0.92 + 0.09 * sin(b * 3 + 1) + 0.05 * sin(b * 7); z.lineTo(cos(b) * R, sin(b) * R * 0.72); } z.closePath(); }); plein(q, p, '#6b1533', 0.06, boule(q, 0, 0, 1.05, '#f2606a', 0.45, -0.5)); q.save(); q.clip(p); q.strokeStyle = '#ffc9bd'; q.globalAlpha = 0.6; q.lineWidth = 0.05; for (let i = 0; i < 6; i++) { const x = -0.7 + i * 0.27; q.beginPath(); q.moveTo(x, -0.6); q.quadraticCurveTo(x + 0.22, 0, x - 0.04, 0.6); q.stroke(); } q.restore(); q.fillStyle = 'rgba(255,255,255,.5)'; ovale(q, -0.35, -0.4, 0.26, 0.08, -0.3); q.fill(); });
+  const os = image('cotes', q => { for (const [coul, w] of [['#5a3a4c', 0.17], ['#fff3dd', 0.1]]) { q.strokeStyle = coul; q.lineWidth = w; q.beginPath(); q.moveTo(-0.95, 0.02); q.quadraticCurveTo(0, -0.1, 0.85, 0.02); for (let i = 0; i < 5; i++) { const x = -0.62 + i * 0.3, h = 0.5 - abs(i - 1.6) * 0.07; for (const s of [-1, 1]) { q.moveTo(x, -0.03); q.quadraticCurveTo(x + 0.2, s * h * 0.6, x + 0.02, s * h); } } q.stroke(); } rond(q, 1, 0.02, 0.17); q.fillStyle = '#5a3a4c'; q.fill(); rond(q, 1, 0.02, 0.125); q.fillStyle = '#fff3dd'; q.fill(); });
+  c.drawImage(noir, k.x - r * 1.2, k.y - r, r * 2.6, r * 2.4); tacheClaire(c, rose, k.x, k.y, r * 2, 0.35 * plein1);
+  poserImage(c, chair, k.x, k.y, r * (0.35 + 0.65 * plein1), a); poserImage(c, os, k.x, k.y, r * 0.86, a, 0.35 + 0.65 * (1 - plein1));
+}
+
 export function dessinerCoquille(c, x, y, r, t) {
   c.save(); c.translate(x, y); tacheClaire(c, dore, 0, 0, r * (3.4 + sin(t * 3) * 0.4), 0.75);
   c.save(); c.rotate(t * 0.35); c.fillStyle = '#fff2b8'; for (let i = 0; i < 8; i++) { c.rotate(TAU / 8); c.globalAlpha = 0.2 + 0.08 * (i % 2); c.beginPath(); c.moveTo(0, 0); c.lineTo(r * (2.3 + 0.5 * (i % 2)), -r * 0.24); c.lineTo(r * (2.3 + 0.5 * (i % 2)), r * 0.24); c.fill(); } c.restore();
